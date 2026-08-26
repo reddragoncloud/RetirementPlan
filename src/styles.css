@@ -1,0 +1,137 @@
+/* Custom styles complementing Tailwind CSS */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: #0b1120;
+  color: #f1f5f9;
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #0f172a;
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #0284c7;
+}
+
+/* Enhanced prominent horizontal scrollbar for tables */
+.overflow-x-auto::-webkit-scrollbar {
+  height: 10px;
+}
+.overflow-x-auto::-webkit-scrollbar-track {
+  background: #0f172a;
+  border-radius: 6px;
+  border: 1px solid #1e293b;
+}
+.overflow-x-auto::-webkit-scrollbar-thumb {
+  background: #38bdf8;
+  border-radius: 6px;
+  border: 2px solid #0f172a;
+}
+.overflow-x-auto::-webkit-scrollbar-thumb:hover {
+  background: #0284c7;
+}
+
+/* Input range styling */
+input[type="range"] {
+  accent-color: #38bdf8;
+}
+
+/* Smooth chart transition */
+.chart-container {
+  position: relative;
+  width: 100%;
+  height: 440px;
+}
+
+/* Glassmorphism cards */
+.glass-panel {
+  background: rgba(30, 41, 59, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.glass-panel:hover {
+  border-color: rgba(56, 189, 248, 0.3);
+}
+
+/* Badge glow effects */
+.glow-emerald {
+  box-shadow: 0 0 15px -3px rgba(16, 185, 129, 0.3);
+}
+
+.glow-sky {
+  box-shadow: 0 0 15px -3px rgba(56, 189, 248, 0.3);
+}
+
+.glow-amber {
+  box-shadow: 0 0 15px -3px rgba(245, 158, 11, 0.3);
+}
+
+/* Tab active state */
+.tab-active {
+  background-color: #0284c7;
+  color: #ffffff;
+  border-color: #38bdf8;
+}
+
+/* Immediate Tooltip Popup */
+.rmd-tooltip-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.rmd-tooltip-popup {
+  visibility: hidden;
+  opacity: 0;
+  position: absolute;
+  bottom: calc(100% + 4px);
+  right: 0;
+  background-color: #0f172a;
+  color: #f1f5f9;
+  border: 1px solid #38bdf8;
+  border-radius: 8px;
+  padding: 6px 10px;
+  box-shadow: 0 10px 25px -3px rgba(0, 0, 0, 0.8), 0 0 10px rgba(56, 189, 248, 0.2);
+  z-index: 50;
+  min-width: 210px;
+  text-align: left;
+  pointer-events: none;
+  transition: opacity 0.1s ease, visibility 0.1s ease;
+}
+
+.rmd-tooltip-wrapper:hover .rmd-tooltip-popup {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* Tooltip & table styles */
+table th {
+  position: sticky;
+  top: 0;
+  background-color: #1e293b;
+  z-index: 10;
+}

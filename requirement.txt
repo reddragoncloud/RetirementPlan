@@ -1,0 +1,38 @@
+Goal:
+    a web app to calculate the best approach for retirement on money management
+
+Required input:
+* current age
+* year to retire
+
+* current 401k amount
+* current cash
+* current equity investiment
+* current fix income investiment
+* current Roth IRA amount
+
+* social security amount on 65
+* social security amount on 67
+* estimate social security COLA rate
+* year to claim social security
+
+* estimate growth rate till retire
+* estimate growth rate after retire
+
+* state of residence (NJ default with 0% SS tax + $100k exclusion; Federal tax computed automatically from IRS brackets)
+
+* estimate monthly expense
+* estimate expense inflation rate
+* withdrawal rate from 401k
+
+* medicare expense part B
+* medicare expense part D
+
+* roth conversion strategy (Fill 10%, Fill 12%, Fill 22% with IRMAA cap, Custom, None)
+* roth conversion age window (start age & end age)
+* medicare IRMAA cliff guardrail protection
+
+Output:
+* graph for expect balance on future 25 years after retirement
+* roth conversion optimization comparison chart (baseline vs optimized)
+* 25-year ledger with Roth Conversion column and CSV export
