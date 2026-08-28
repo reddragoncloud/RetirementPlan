@@ -421,6 +421,107 @@ console.log('--- Starting Retirement Calculator Unit Tests ---');
   console.log(`✓ Test 11: Roth Conversion & IRMAA Optimizer verified (Total Converted: $${impact.totalConverted.toLocaleString()}, Lifetime Tax Saved: $${impact.lifetimeTaxSaved.toLocaleString()}).`);
 }
 
+// Test 12: Verify MFJ (2 persons) vs Single (1 person) Medicare expense scaling
+{
+  const baseMedicareInputs = {
+    currentAge: 65,
+    retireAge: 65,
+    withdrawalAge401k: 65,
+    projectionHorizonYears: 5,
+    current401k: 500000,
+    currentCash: 50000,
+    currentEquity: 100000,
+    currentFixedIncome: 50000,
+    currentRothIra: 100000,
+    monthlyExpense: 5000,
+    expenseInflationRate: 0.0, // 0% to isolate base Medicare calculation
+    medicarePartA: 0.00,
+    medicarePartB: 174.70,
+    medicarePartC: 0.00,
+    medicarePartD: 45.00,
+    medigap: 150.00,
+    medicareIsMonthly: true
+  };
+
+  // Case A: Single filer (1 person) -> ($174.70 + $45.00 + $150.00) * 12 * 1 = $4,436.40/yr
+  const singleResult = Calculator.projectRetirementDecumulation({
+    ...baseMedicareInputs,
+    taxFilingStatus: 'single'
+  });
+  const singleYr0Medicare = singleResult.ledger[0].totalMedicare;
+  assert.strictEqual(singleYr0Medicare, 4436, 'Single Medicare annual total should be $4,436 for 1 person');
+
+  // Case B: MFJ filers (2 persons) -> ($174.70 + $45.00 + $150.00) * 12 * 2 = $8,872.80/yr
+  const mfjResult = Calculator.projectRetirementDecumulation({
+    ...baseMedicareInputs,
+    taxFilingStatus: 'mfj'
+  });
+  const mfjYr0Medicare = mfjResult.ledger[0].totalMedicare;
+  assert.strictEqual(mfjYr0Medicare, 8873, 'MFJ Medicare annual total should be $8,873 for 2 persons (double Single)');
+  assert.ok(Math.abs(mfjYr0Medicare - singleYr0Medicare * 2) <= 1, 'MFJ Medicare must be double Single Medicare within rounding');
+
+  console.log(`✓ Test 12: Medicare MFJ (2 persons: $${mfjYr0Medicare.toLocaleString()}/yr) vs Single (1 person: $${singleYr0Medicare.toLocaleString()}/yr) passed.`);
+}
+
+// Test 13: Verify Spousal Social Security Benefit (50% rule, timing, custom amounts)
+{
+  const baseSSInputs = {
+    currentAge: 65,
+    retireAge: 65,
+    withdrawalAge401k: 65,
+    projectionHorizonYears: 5,
+    current401k: 500000,
+    currentCash: 50000,
+    currentEquity: 100000,
+    currentFixedIncome: 50000,
+    currentRothIra: 100000,
+    monthlyExpense: 5000,
+    ss65: 3000,
+    ss67: 3500,
+    ssClaimAge: 65, // Primary claims at 65 ($3,000/mo = $36,000/yr)
+    ssColaRate: 0.0, // 0% COLA to isolate base calculations
+    taxFilingStatus: 'mfj'
+  };
+
+  // Case A: 50% Spousal Rule with both same age (65) claiming at 65
+  // Primary = $36,000/yr. Spouse = 50% of $36,000 = $18,000/yr. Total = $54,000/yr.
+  const resSameAge = Calculator.projectRetirementDecumulation({
+    ...baseSSInputs,
+    spouseSSMode: 'half_primary',
+    spouseAge: 65,
+    spouseClaimAge: 65
+  });
+  const yr0SameAge = resSameAge.ledger[0];
+  assert.strictEqual(yr0SameAge.primarySS, 36000, 'Primary SS should be $36,000/yr');
+  assert.strictEqual(yr0SameAge.spouseSS, 18000, 'Spouse SS should be exactly 50% ($18,000/yr)');
+  assert.strictEqual(yr0SameAge.socialSecurityGross, 54000, 'Combined SS should be $54,000/yr');
+
+  // Case B: Spouse is younger (Age 63 when Primary is 65) and claims at 65 (2 years later)
+  const resYoungerSpouse = Calculator.projectRetirementDecumulation({
+    ...baseSSInputs,
+    spouseSSMode: 'half_primary',
+    spouseAge: 63,
+    spouseClaimAge: 65
+  });
+  // Yr 0: Spouse is 63 < 65 -> Spouse SS = 0. Total = $36,000
+  assert.strictEqual(resYoungerSpouse.ledger[0].spouseSS, 0, 'Yr 0 spouse SS should be $0 when spouse is age 63');
+  assert.strictEqual(resYoungerSpouse.ledger[0].socialSecurityGross, 36000);
+
+  // Yr 2: Spouse turns 65 -> Spouse SS activates at $18,000/yr. Total = $54,000
+  assert.strictEqual(resYoungerSpouse.ledger[2].spouseSS, 18000, 'Yr 2 spouse SS should activate at $18,000/yr when spouse turns 65');
+  assert.strictEqual(resYoungerSpouse.ledger[2].socialSecurityGross, 54000);
+
+  // Case C: Spousal benefit disabled ('none')
+  const resNoSpouse = Calculator.projectRetirementDecumulation({
+    ...baseSSInputs,
+    spouseSSMode: 'none'
+  });
+  assert.strictEqual(resNoSpouse.ledger[0].spouseSS, 0);
+  assert.strictEqual(resNoSpouse.ledger[0].socialSecurityGross, 36000, 'Combined SS should be primary only when spouse mode is none');
+
+  console.log('✓ Test 13: Spousal Social Security (50% rule, spouse age timing, and disabled mode) passed.');
+}
+
 console.log('--- All Calculator Unit Tests Passed Successfully! ---');
 
 

@@ -66,9 +66,14 @@ Whenever you open the page or click **Reset**, your personal defaults will be lo
   - Dynamic **Current Total Assets** calculation
   - Easy-to-read comma-formatted currency inputs
 - **Social Security Modeling**:
-  - Benchmark benefits at Age 65 and Age 67
+  - Benchmark benefits at Age 65 and Age 67 for primary earner
   - Flexible claiming age (62 to 70) with standard actuarial scaling and delayed retirement credits
-  - Compounding Cost-of-Living Adjustment (COLA) indexation
+  - **Spousal Benefit Support**:
+    - **50% Spousal Rule**: Automatically calculates 50% of the primary earner's benefit for the spouse.
+    - **Custom Spouse Benefit**: Enter custom monthly Social Security benefit.
+    - **Spouse Age & Claiming Timing**: Independent spouse current age and claim age (62 to 70) with automatic activation and compounding COLA indexation.
+    - Option to disable spousal benefit (0%).
+  - Compounding Cost-of-Living Adjustment (COLA) indexation for both earners.
 - **Living Expenses & Expense Inflation Modeling**:
   - Configurable monthly living expenses with dedicated annual Expense Inflation Rate indexation (default 2.5%).
   - Separated from Social Security COLA adjustments to accurately simulate real-world cost-of-living increases.
@@ -78,7 +83,8 @@ Whenever you open the page or click **Reset**, your personal defaults will be lo
   - **Medicare Part C** (Medicare Advantage)
   - **Medicare Part D** (Prescription Drug Coverage)
   - **Medigap** (Supplemental Insurance)
-  - Automatic activation at age 65 with inflation/COLA indexation
+  - **Household Scaling**: Automatically calculates Medicare expenses for **2 persons** when filing **MFJ** (Married Filing Jointly) and **1 person** for **Single** filers.
+  - Automatic activation at age 65 with inflation indexation.
 - **Excess Savings / Surplus Tracking**:
   - Computes monthly and annual surplus when fixed 401(k) draw rate + SS exceeds living expenses and healthcare.
   - Automatically reinvests surplus into reserves.

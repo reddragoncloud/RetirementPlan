@@ -11,7 +11,7 @@ const DEFAULT_RETIREMENT_CONFIG = {
   // ----------------------------------------------------------------------------
   // 1. TIMELINE & AGES
   // ----------------------------------------------------------------------------
-  currentAge: 61.5,               // Your current age
+  currentAge: 61,                 // Your current age
   retireAge: 65,                  // Target retirement age
   withdrawalAge401k: 67,          // Age to begin 401(k) withdrawals
   projectionHorizonYears: 25,     // Years to project after retirement (e.g. 25, 30, 35)
@@ -28,10 +28,14 @@ const DEFAULT_RETIREMENT_CONFIG = {
   // ----------------------------------------------------------------------------
   // 3. SOCIAL SECURITY ESTIMATES
   // ----------------------------------------------------------------------------
-  ss65: 3353,                     // Monthly benefit at age 65 ($/month)
-  ss67: 3995,                     // Monthly benefit at age 67 ($/month)
-  ssClaimAge: 67,                 // Target age to claim Social Security (62 to 70)
+  ss65: 3353,                     // Primary monthly benefit at age 65 ($/month)
+  ss67: 3995,                     // Primary monthly benefit at age 67 ($/month)
+  ssClaimAge: 67,                 // Primary target age to claim Social Security (62 to 70)
   ssColaRate: 2.5,                // Estimated annual Cost-Of-Living Adjustment (%)
+  spouseSSMode: 'half_primary',   // Spouse SS Mode: 'half_primary' (50% spousal rule) | 'custom' | 'none'
+  spouseAge: 59,                  // Spouse current age
+  spouseClaimAge: 67,             // Spouse claim age (62 to 70)
+  spouseCustomMonthly: 0.0,       // Custom spouse monthly benefit (if spouseSSMode is 'custom')
 
   // ----------------------------------------------------------------------------
   // 4. GROWTH & TAX CONFIGURATION

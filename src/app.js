@@ -30,6 +30,10 @@ const baseConfig = typeof DEFAULT_RETIREMENT_CONFIG !== 'undefined' ? DEFAULT_RE
   ss65: 2800,
   ss67: 3200,
   ssClaimAge: 67,
+  spouseSSMode: 'half_primary',
+  spouseAge: 45,
+  spouseClaimAge: 67,
+  spouseCustomMonthly: 0,
   residenceState: 'NJ',
   customStateRate: 0.0,
   taxFilingStatus: 'mfj',
@@ -266,6 +270,35 @@ function setupEventListeners() {
     });
   }
 
+  // Spouse Social Security event listeners
+  const spouseSSModeSelect = document.getElementById('spouseSSMode');
+  if (spouseSSModeSelect) {
+    spouseSSModeSelect.addEventListener('change', () => {
+      handleInputChange();
+    });
+  }
+
+  const spouseAgeInput = document.getElementById('spouseAge');
+  if (spouseAgeInput) {
+    spouseAgeInput.addEventListener('input', () => {
+      handleInputChange();
+    });
+  }
+
+  const spouseClaimAgeInput = document.getElementById('spouseClaimAge');
+  if (spouseClaimAgeInput) {
+    spouseClaimAgeInput.addEventListener('input', () => {
+      handleInputChange();
+    });
+  }
+
+  const spouseCustomMonthlyInput = document.getElementById('spouseCustomMonthly');
+  if (spouseCustomMonthlyInput) {
+    spouseCustomMonthlyInput.addEventListener('input', () => {
+      handleInputChange();
+    });
+  }
+
   // Roth Conversion Optimizer event listeners
   const rothStrategySelect = document.getElementById('rothConversionStrategy');
   if (rothStrategySelect) {
@@ -425,10 +458,14 @@ function readFormInputs() {
     growthRatePreRetire: g('growthRatePreRetire', 7.0) / 100,
     growthRatePostRetire: g('growthRatePostRetire', 5.0) / 100,
     ssColaRate: g('ssColaRate', 2.5) / 100,
-    ss65: g('ss65', 2800),
-    ss67: g('ss67', 3200),
+    ss65: g('ss65', 3353),
+    ss67: g('ss67', 3995),
     ssClaimAge: g('ssClaimAge', 67),
     ssIsMonthly: true,
+    spouseSSMode: gStr('spouseSSMode', 'half_primary'),
+    spouseAge: g('spouseAge', currentAge),
+    spouseClaimAge: g('spouseClaimAge', 67),
+    spouseCustomMonthly: g('spouseCustomMonthly', 0),
     residenceState: gStr('residenceState', 'NJ'),
     customStateRate: g('customStateRate', 0.0) / 100,
     taxFilingStatus: gStr('taxFilingStatus', 'mfj'),
@@ -467,6 +504,27 @@ function handleInputChange() {
       customContainer.classList.remove('hidden');
     } else {
       customContainer.classList.add('hidden');
+    }
+  }
+
+  // Handle Spouse Social Security input visibility
+  const spouseAgeContainer = document.getElementById('spouseAgeInputsContainer');
+  const customSpouseContainer = document.getElementById('customSpouseAmountContainer');
+  const spouseMode = currentInputs.spouseSSMode || 'half_primary';
+
+  if (spouseAgeContainer) {
+    if (spouseMode === 'none') {
+      spouseAgeContainer.classList.add('hidden');
+    } else {
+      spouseAgeContainer.classList.remove('hidden');
+    }
+  }
+
+  if (customSpouseContainer) {
+    if (spouseMode === 'custom') {
+      customSpouseContainer.classList.remove('hidden');
+    } else {
+      customSpouseContainer.classList.add('hidden');
     }
   }
 
@@ -528,15 +586,18 @@ function handleInputChange() {
     totalAssetDisplay.textContent = fmtCurr(currentTotalAssets);
   }
 
-  // Update Total Monthly Healthcare summary at age 65
-  const totalMonthlyMedicare = (currentInputs.medicarePartA || 0) +
-                               (currentInputs.medicarePartB || 0) +
-                               (currentInputs.medicarePartC || 0) +
-                               (currentInputs.medicarePartD || 0) +
-                               (currentInputs.medigap || 0);
+  // Update Total Monthly Healthcare summary at age 65 (accounting for 2 persons for MFJ, 1 for Single)
+  const isMfj = (currentInputs.taxFilingStatus || 'mfj') === 'mfj';
+  const medicarePersons = isMfj ? 2 : 1;
+  const perPersonMedicare = (currentInputs.medicarePartA || 0) +
+                            (currentInputs.medicarePartB || 0) +
+                            (currentInputs.medicarePartC || 0) +
+                            (currentInputs.medicarePartD || 0) +
+                            (currentInputs.medigap || 0);
+  const totalMonthlyMedicare = perPersonMedicare * medicarePersons;
   const totalMedicareDisplay = document.getElementById('medicareTotalDisplay');
   if (totalMedicareDisplay) {
-    totalMedicareDisplay.textContent = '$' + totalMonthlyMedicare.toFixed(2) + '/mo';
+    totalMedicareDisplay.textContent = '$' + totalMonthlyMedicare.toFixed(2) + '/mo' + (isMfj ? ' (2 Persons)' : '');
   }
 
   // Save to local storage
@@ -1171,7 +1232,7 @@ function updateStrategyRecommendations(strats, result, inputs) {
         <span>401(k) &amp; Social Security Timing Impact</span>
       </div>
       <p class="text-slate-300 leading-relaxed">
-        Claiming Social Security at Full Retirement Age (67) vs 65 yields <strong>${fmtCurr(ssGainPerYear)}/year</strong> more guaranteed COLA income, reducing draw pressure on 401(k) and letting tax-deferred assets grow longer until 401(k) draw age (Age ${inputs.withdrawalAge401k || 65}).
+        Claiming Social Security at Full Retirement Age (67) vs 65 yields <strong>${fmtCurr(ssGainPerYear)}/year</strong> more guaranteed COLA income for the primary earner, reducing draw pressure on 401(k) and letting tax-deferred assets grow longer until 401(k) draw age (Age ${inputs.withdrawalAge401k || 65}).${inputs.spouseSSMode !== 'none' ? ` Spousal Social Security (${inputs.spouseSSMode === 'half_primary' ? '50% of primary' : 'custom'} starting at spouse age ${inputs.spouseClaimAge || 67}) adds additional guaranteed household inflation-protected income.` : ''}
       </p>
       ${rmdNotice}
     </div>
@@ -1187,7 +1248,7 @@ function exportLedgerToCsv() {
   const headers = [
     'Year', 'Age', '401k Eligible', 'Starting Balance', 'Living Expense Base',
     'Medicare Part A', 'Medicare Part B', 'Medicare Part C', 'Medicare Part D',
-    'Medigap', 'Total Annual Need', 'Social Security Received', '401k Draw',
+    'Medigap', 'Total Annual Need', 'Primary SS', 'Spouse SS', 'Total Social Security Received', '401k Draw',
     'Mandatory RMD', 'Planned 401k Draw', 'RMD Elevated', 'Roth Conversion',
     'Brokerage/Cash Draw', 'Taxable Income', 'Taxes Paid', 'Excess Savings (Annual)', 'Excess Savings (Monthly)',
     'Growth Earned', 'Ending Total Balance', 'Ending 401k', 'Ending Roth', 'Ending Equity',
@@ -1206,6 +1267,8 @@ function exportLedgerToCsv() {
     r.medicarePartD,
     r.medigap,
     r.totalAnnualNeed,
+    r.primarySS !== undefined ? r.primarySS : r.socialSecurityGross,
+    r.spouseSS !== undefined ? r.spouseSS : 0,
     r.socialSecurityGross,
     r.draw401k,
     r.rmdRequired || 0,

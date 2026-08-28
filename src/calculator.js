@@ -222,20 +222,33 @@
 
     const residenceState = inputs.residenceState || inputs.state || 'NJ';
     let customStateRate = toNum(inputs.customStateRate !== undefined ? inputs.customStateRate : (inputs.stateTaxRate || 0.0), 0.0);
-    if (customStateRate > 1) customStateRate /= 100;
     const taxFilingStatus = inputs.taxFilingStatus || 'mfj';
+    const isMfj = taxFilingStatus === 'mfj';
+    const medicarePersons = isMfj ? 2 : 1;
 
     // Social security inputs
     const ss65Annual = toNum(inputs.ss65, 0) * (inputs.ssIsMonthly !== false ? 12 : 1);
     const ss67Annual = toNum(inputs.ss67, 0) * (inputs.ssIsMonthly !== false ? 12 : 1);
     const ssClaimAge = Math.round(toNum(inputs.ssClaimAge, 67));
 
-    // Medicare inputs: Part A, Part B, Part C, Part D, and Medigap
-    const medicarePartAAnnualBase = toNum(inputs.medicarePartA, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1);
-    const medicarePartBAnnualBase = toNum(inputs.medicarePartB, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1);
-    const medicarePartCAnnualBase = toNum(inputs.medicarePartC, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1);
-    const medicarePartDAnnualBase = toNum(inputs.medicarePartD, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1);
-    const medigapAnnualBase = toNum(inputs.medigap, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1);
+    // Spouse Social security inputs
+    const spouseSSMode = inputs.spouseSSMode || (isMfj ? 'half_primary' : 'none');
+    const spouseAge = toNum(inputs.spouseAge !== undefined ? inputs.spouseAge : inputs.currentAge, currentAge);
+    const spouseClaimAge = Math.round(toNum(inputs.spouseClaimAge, 67));
+    const spouseCustomMonthly = toNum(inputs.spouseCustomMonthly, 0);
+    const spouseSS67Annual = (spouseSSMode === 'custom' && spouseCustomMonthly > 0)
+      ? spouseCustomMonthly * 12
+      : (ss67Annual * 0.5);
+    const spouseSS65Annual = (spouseSSMode === 'custom' && spouseCustomMonthly > 0)
+      ? spouseCustomMonthly * 12 * 0.867
+      : (ss65Annual * 0.5);
+
+    // Medicare inputs: Part A, Part B, Part C, Part D, and Medigap (scaled for 2 persons if MFJ, 1 person if single)
+    const medicarePartAAnnualBase = toNum(inputs.medicarePartA, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1) * medicarePersons;
+    const medicarePartBAnnualBase = toNum(inputs.medicarePartB, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1) * medicarePersons;
+    const medicarePartCAnnualBase = toNum(inputs.medicarePartC, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1) * medicarePersons;
+    const medicarePartDAnnualBase = toNum(inputs.medicarePartD, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1) * medicarePersons;
+    const medigapAnnualBase = toNum(inputs.medigap, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1) * medicarePersons;
 
     // Living expenses
     const monthlyExpenseBase = toNum(inputs.monthlyExpense, 0);
@@ -300,8 +313,8 @@
       const totalAnnualNeed = annualLivingExpense + annualMedicare;
       totalLifetimeExpenses += totalAnnualNeed;
 
-      // Social Security received this year
-      const socialSecurityIncome = calculateSocialSecurity(
+      // Primary Social Security received this year
+      const primarySS = calculateSocialSecurity(
         currentAge,
         age,
         ssClaimAge,
@@ -309,6 +322,25 @@
         ss67Annual,
         colaRate
       );
+
+      // Spouse Social Security received this year
+      let spouseSS = 0;
+      if (spouseSSMode !== 'none') {
+        const spouseAgeInYr = spouseAge + (retireAge - currentAge) + yr;
+        if (spouseAgeInYr >= spouseClaimAge) {
+          const effectiveClaimAge = Math.min(67, spouseClaimAge);
+          spouseSS = calculateSocialSecurity(
+            spouseAge,
+            spouseAgeInYr,
+            effectiveClaimAge,
+            spouseSS65Annual,
+            spouseSS67Annual,
+            colaRate
+          );
+        }
+      }
+
+      const socialSecurityIncome = primarySS + spouseSS;
       totalLifetimeSSReceived += socialSecurityIncome;
 
       let draw401k = 0;
@@ -599,6 +631,8 @@
         medigap: Math.round(medigapAmt),
         totalMedicare: Math.round(annualMedicare),
         totalAnnualNeed: Math.round(totalAnnualNeed),
+        primarySS: Math.round(primarySS),
+        spouseSS: Math.round(spouseSS),
         socialSecurityGross: Math.round(socialSecurityIncome),
         draw401k: Math.round(draw401k),
         plannedDraw401k: Math.round(plannedDraw401k),
