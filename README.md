@@ -84,6 +84,7 @@ Whenever you open the page or click **Reset**, your personal defaults will be lo
   - **Medicare Part D** (Prescription Drug Coverage)
   - **Medigap** (Supplemental Insurance)
   - **Household Scaling**: Automatically calculates Medicare expenses for **2 persons** when filing **MFJ** (Married Filing Jointly) and **1 person** for **Single** filers.
+  - **Dynamic IRMAA Surcharges**: Automatically applies Medicare Part B & Part D IRMAA surcharges (Tiers 1–5) to that year's Medicare expense whenever MAGI exceeds the statutory thresholds (\$206,000 for MFJ / \$103,000 for Single) at age 65+.
   - Automatic activation at age 65 with inflation indexation.
 - **Excess Savings / Surplus Tracking**:
   - Computes monthly and annual surplus when fixed 401(k) draw rate + SS exceeds living expenses and healthcare.

@@ -298,6 +298,9 @@
     const filingStatus = params.filingStatus || 'mfj';
     const age = params.age || 65;
     const draw401k = Math.max(0, params.draw401k || 0);
+    const otherInvestmentIncome = Math.max(0, params.otherInvestmentIncome || 0);
+    const employmentIncome = Math.max(0, params.employmentIncome || 0);
+    const extraOrdinaryIncome = otherInvestmentIncome + employmentIncome;
     const drawEquity = Math.max(0, params.drawEquity || 0);
     const embeddedCapitalGain = drawEquity * 0.5;
     const customRateRaw = params.customStateRate !== undefined ? params.customStateRate : (params.stateTaxRate || 0);
@@ -313,7 +316,7 @@
     }
 
     if (state === 'PA') {
-      const taxable = embeddedCapitalGain;
+      const taxable = embeddedCapitalGain + extraOrdinaryIncome;
       const tax = taxable * 0.0307;
       return {
         stateTax: tax,
@@ -326,7 +329,7 @@
     if (state === 'NY') {
       const isEligible = age >= 59.5;
       const exclusion = isEligible ? Math.min(draw401k, 20000) : 0;
-      const taxable = Math.max(0, draw401k - exclusion) + embeddedCapitalGain;
+      const taxable = Math.max(0, draw401k - exclusion) + extraOrdinaryIncome + embeddedCapitalGain;
       const tax = taxable * 0.055;
       return {
         stateTax: tax,
@@ -337,7 +340,7 @@
     }
 
     if (state === 'CA') {
-      const taxable = draw401k + embeddedCapitalGain;
+      const taxable = draw401k + extraOrdinaryIncome + embeddedCapitalGain;
       const tax = taxable * 0.06;
       return {
         stateTax: tax,
@@ -348,7 +351,7 @@
     }
 
     if (state === 'CUSTOM') {
-      const taxable = draw401k + embeddedCapitalGain;
+      const taxable = draw401k + extraOrdinaryIncome + embeddedCapitalGain;
       const tax = taxable * customStateRate;
       return {
         stateTax: tax,
@@ -361,7 +364,7 @@
     // Default: 'NJ' (New Jersey)
     // 1. Social Security is 100% EXEMPT in NJ.
     // 2. NJ Pension & Retirement Income Exclusion (Age 62+):
-    const njGrossIncome = draw401k + embeddedCapitalGain;
+    const njGrossIncome = draw401k + extraOrdinaryIncome + embeddedCapitalGain;
     let njExclusion = 0;
     const isMfj = filingStatus !== 'single';
 
@@ -384,7 +387,7 @@
     }
 
     const taxable401k = Math.max(0, draw401k - njExclusion);
-    const taxableNJ = taxable401k + embeddedCapitalGain;
+    const taxableNJ = taxable401k + extraOrdinaryIncome + embeddedCapitalGain;
 
     let njTax = 0;
     if (isMfj) {
@@ -439,6 +442,8 @@
   function calculateYearlyTaxes(params = {}) {
     const draw401k = Math.max(0, params.draw401k || 0);
     const rothConversion = Math.max(0, params.rothConversion || 0);
+    const otherInvestmentIncome = Math.max(0, params.otherInvestmentIncome || 0);
+    const employmentIncome = Math.max(0, params.employmentIncome || 0);
     const ssGross = Math.max(0, params.ssGross || 0);
     const drawEquity = Math.max(0, params.drawEquity || 0);
     const filingStatus = params.filingStatus || 'mfj';
@@ -451,11 +456,11 @@
 
     // 2. Taxable portion of Social Security (Federal IRC § 86)
     const totalTaxable401k = draw401k + rothConversion;
-    const otherTaxableIncome = totalTaxable401k + embeddedCapitalGain;
+    const otherTaxableIncome = totalTaxable401k + otherInvestmentIncome + employmentIncome + embeddedCapitalGain;
     const taxableSS = calculateTaxableSocialSecurity(ssGross, otherTaxableIncome, filingStatus, taxYear);
 
     // 3. Gross Ordinary Income and Standard Deduction
-    const grossOrdinaryIncome = totalTaxable401k + taxableSS;
+    const grossOrdinaryIncome = totalTaxable401k + otherInvestmentIncome + employmentIncome + taxableSS;
     const stdDeduction = getStandardDeduction(filingStatus, age, spouseAge, taxYear);
     const taxableOrdinaryIncome = Math.max(0, grossOrdinaryIncome - stdDeduction);
 
@@ -464,7 +469,8 @@
 
     // 5. Federal Capital Gains Tax (Stacked on ordinary income)
     const fedCapGainsTax = calculateCapitalGainsTax(embeddedCapitalGain, taxableOrdinaryIncome, filingStatus, taxYear);
-    const totalFederalTax = fedOrdinaryTax + fedCapGainsTax;
+    const ficaTax = employmentIncome * 0.0765; // 6.2% Social Security + 1.45% Medicare on earned income
+    const totalFederalTax = fedOrdinaryTax + fedCapGainsTax + ficaTax;
 
     // 6. State Income Tax (Computed via State-Specific Rules, e.g. NJ)
     const stateResult = calculateStateTax({
@@ -472,6 +478,8 @@
       filingStatus,
       age,
       draw401k: totalTaxable401k,
+      otherInvestmentIncome,
+      employmentIncome,
       ssGross,
       drawEquity,
       customStateRate: params.customStateRate !== undefined ? params.customStateRate : params.stateTaxRate
@@ -482,15 +490,18 @@
     const magi = grossOrdinaryIncome + embeddedCapitalGain;
     const irmaaInfo = calculateIrmaaSurcharge(magi, filingStatus, taxYear);
 
-    // 8. Total Combined Tax (Taxes + IRMAA Surcharges)
+    // 8. Total Combined Tax (Taxes + FICA)
     const totalTax = totalFederalTax + stateTax;
 
-    const totalCashInflows = draw401k + ssGross + drawEquity;
+    const totalCashInflows = draw401k + otherInvestmentIncome + employmentIncome + ssGross + drawEquity;
     const effectiveTaxRate = totalCashInflows > 0 ? (totalTax / totalCashInflows) : 0;
 
     return {
       draw401k,
       rothConversion,
+      otherInvestmentIncome,
+      employmentIncome,
+      ficaTax,
       totalTaxable401k,
       ssGross,
       drawEquity,
@@ -511,7 +522,9 @@
       effectiveTaxRate,
       irmaaTier: irmaaInfo.tier,
       irmaaAnnualSurcharge: irmaaInfo.annualTotalSurcharge,
-      isIrmaaTriggered: irmaaInfo.isIrmaaTriggered
+      irmaaMonthlyPerPerson: irmaaInfo.monthlyPerPerson,
+      isIrmaaTriggered: irmaaInfo.isIrmaaTriggered,
+      tier0Threshold: irmaaInfo.tier0Threshold
     };
   }
 

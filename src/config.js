@@ -38,6 +38,22 @@ const DEFAULT_RETIREMENT_CONFIG = {
   spouseCustomMonthly: 0.0,       // Custom spouse monthly benefit (if spouseSSMode is 'custom')
 
   // ----------------------------------------------------------------------------
+  // 3B. EMPLOYMENT / PRE-RETIREMENT INCOME (Stops at End Age; net surplus -> Cash Acct)
+  // ----------------------------------------------------------------------------
+  employmentIncomeAnnual: 0,       // Annual gross salary / employment income ($/year, 0 to disable)
+  employmentGrowthRate: 3.0,       // Annual salary raise / growth rate (%)
+  employmentEndAge: 65,            // Age when employment income stops (defaults to retireAge; > retireAge for part-time work)
+  employmentTaxRate: 25.0,         // Est. effective tax rate on pre-retirement salary (Fed + State + FICA %)
+
+  // ----------------------------------------------------------------------------
+  // 3C. OTHER INVESTMENT / RENTAL INCOME (Real Estate, Rentals — adds to Cash Account)
+  // ----------------------------------------------------------------------------
+  otherInvestmentIncomeMonthly: 0, // Monthly net rental / real estate / other investment gains ($/month)
+  otherInvestmentGrowthRate: 2.5,  // Annual growth/escalation rate of rental/other income (%)
+  otherInvestmentStartAge: 65,     // Age to start receiving this income (can be before or after retirement)
+  otherInvestmentEndAge: 100,      // Age to stop receiving this income (e.g. 100 for lifetime)
+
+  // ----------------------------------------------------------------------------
   // 4. GROWTH & TAX CONFIGURATION
   // ----------------------------------------------------------------------------
   growthRatePreRetire: 12.0,       // Annual investment growth before retirement (%)
@@ -59,7 +75,7 @@ const DEFAULT_RETIREMENT_CONFIG = {
   medicarePartB: 284.70,          // Medicare Part B ($/month)
   medicarePartC: 0.00,            // Medicare Part C ($/month)
   medicarePartD: 15.00,           // Medicare Part D ($/month)
-  medigap: 150.00,                // Medigap / Supplemental Insurance ($/month)
+  medigap: 250.00,                // Medigap / Supplemental Insurance ($/month)
 
   // ----------------------------------------------------------------------------
   // 7. WITHDRAWAL STRATEGY & 401(K) DRAW MODE

@@ -522,6 +522,219 @@ console.log('--- Starting Retirement Calculator Unit Tests ---');
   console.log('✓ Test 13: Spousal Social Security (50% rule, spouse age timing, and disabled mode) passed.');
 }
 
+// Test 14: Verify Dynamic Medicare IRMAA Surcharges in Decumulation Ledger
+{
+  const baseInputs = {
+    currentAge: 65,
+    retireAge: 65,
+    withdrawalAge401k: 65,
+    projectionHorizonYears: 3,
+    current401k: 2500000,
+    currentCash: 50000,
+    currentEquity: 100000,
+    currentFixedIncome: 50000,
+    currentRothIra: 100000,
+    monthlyExpense: 5000,
+    expenseInflationRate: 0.0,
+    medicarePartA: 0.00,
+    medicarePartB: 174.70,
+    medicarePartC: 0.00,
+    medicarePartD: 45.00,
+    medigap: 150.00,
+    medicareIsMonthly: true,
+    ss65: 3000,
+    ss67: 3500,
+    ssClaimAge: 65,
+    taxFilingStatus: 'mfj'
+  };
+
+  // Base Medicare without IRMAA = ($174.70 + $45.00 + $150.00) * 12 * 2 = $8,872.80 -> $8,873
+  const baseExpectedMedicare = 8873;
+
+  // Case A: High fixed withdrawal (8% on $2.5M = $200k/yr 401k + $36k SS -> MAGI ~$230k > $206k -> IRMAA Tier 1)
+  // IRMAA Tier 1 for MFJ = ($70.00 + $13.70) * 12 * 2 = $2,008.80 -> $2,009
+  const highIncomeRes = Calculator.projectRetirementDecumulation({
+    ...baseInputs,
+    withdrawalMode: 'fixed_rate',
+    withdrawalRate401k: 0.08
+  });
+
+  const highYr0 = highIncomeRes.ledger[0];
+  assert.strictEqual(highYr0.isIrmaaTriggered, true, 'High income above $206k should trigger IRMAA');
+  assert.strictEqual(highYr0.irmaaTier, 1, 'Should trigger IRMAA Tier 1');
+  assert.strictEqual(highYr0.irmaaSurcharge, 2009, 'IRMAA Tier 1 surcharge for couple should be $2,009');
+  assert.strictEqual(highYr0.totalMedicare, baseExpectedMedicare + 2009, 'Total Medicare must include base + IRMAA surcharge');
+
+  // Case B: Moderate income (low expense driven -> MAGI < $206k -> IRMAA Tier 0)
+  const lowIncomeRes = Calculator.projectRetirementDecumulation({
+    ...baseInputs,
+    withdrawalMode: 'expense_driven',
+    monthlyExpense: 3000
+  });
+
+  const lowYr0 = lowIncomeRes.ledger[0];
+  assert.strictEqual(lowYr0.isIrmaaTriggered, false, 'Income under $206k should not trigger IRMAA');
+  assert.strictEqual(lowYr0.irmaaTier, 0, 'Tier should be 0');
+  assert.strictEqual(lowYr0.irmaaSurcharge, 0, 'Surcharge should be $0');
+  assert.strictEqual(lowYr0.totalMedicare, baseExpectedMedicare, 'Total Medicare should equal base Medicare');
+
+  console.log(`✓ Test 14: Dynamic Medicare IRMAA Surcharges (Tier 1: +$${highYr0.irmaaSurcharge.toLocaleString()}/yr vs Tier 0: $0) passed.`);
+}
+
+// Test 15: Cash Account — Unused Money, Gains, Non-Negative Floor, & Negative Cash Alert
+{
+  const defaultConfig = require('../src/config.js');
+
+  // Case A: Healthy surplus scenario (Default Config) -> unused money & gains flow into Cash Account, never negative
+  const healthyRes = Calculator.projectRetirementDecumulation(defaultConfig, defaultConfig.strategy);
+  assert.strictEqual(healthyRes.hasNegativeCash, false, 'Default config should not trigger negative cash alert');
+  assert.strictEqual(healthyRes.firstNegativeCashAge, null, 'firstNegativeCashAge should be null when solvent');
+  assert.ok(healthyRes.finalCashBalance > 0, 'Final Cash Account balance should be positive');
+  assert.ok(healthyRes.totalLifetimeExcessSavings > 0, 'Unused money should flow into Cash Account');
+  assert.ok(healthyRes.totalLifetimeCashGains > 0, 'Cash Account should accumulate interest gains');
+  healthyRes.ledger.forEach(r => {
+    assert.ok(r.endCash >= 0, `Cash Account must never be negative (Age ${r.age})`);
+    assert.strictEqual(r.isCashNegative, false, `Row at Age ${r.age} should not be flagged negative`);
+  });
+  // Verify per-row available-cash-minus-spending shortfall detection on Age 66 (Yr 1 of default config)
+  assert.strictEqual(healthyRes.hasCashShortfall, true, 'Default config Age 66 should flag available cash minus spending < 0');
+  assert.strictEqual(healthyRes.firstCashShortfallAge, 66, 'First cash shortfall age on default config should be 66');
+  assert.strictEqual(healthyRes.ledger[0].isCashShortfall, false, 'Yr 0 (Age 65) has enough cash to cover spending');
+  assert.strictEqual(healthyRes.ledger[1].isCashShortfall, true, 'Yr 1 (Age 66) available cash minus spending is negative');
+  assert.ok(healthyRes.ledger[1].cashShortfallAmount > 0, 'Yr 1 (Age 66) should report positive cashShortfallAmount');
+
+  // Case B: Settings causing Cash Account deficit (401k locked until 70, low liquid accounts, high expenses)
+  const deficitRes = Calculator.projectRetirementDecumulation({
+    currentAge: 65,
+    retireAge: 65,
+    withdrawalAge401k: 70, // 401k locked for first 5 years
+    projectionHorizonYears: 10,
+    current401k: 1000000,
+    currentCash: 10000,
+    currentEquity: 0,
+    currentFixedIncome: 0,
+    currentRothIra: 0,
+    monthlyExpense: 8000, // $96k/yr >> $10k cash while 401k is locked
+    ss65: 0,
+    ss67: 0,
+    ssClaimAge: 70,
+    spouseSSMode: 'none',
+    withdrawalMode: 'expense_driven',
+    strategy: 'sequential'
+  });
+
+  assert.strictEqual(deficitRes.hasNegativeCash, true, 'Deficit settings must trigger hasNegativeCash alert');
+  assert.strictEqual(deficitRes.firstNegativeCashAge, 65, 'First negative cash age should be 65');
+  assert.ok(deficitRes.maxCashDeficit > 0, 'maxCashDeficit should be positive');
+  assert.ok(deficitRes.negativeCashDetails.length > 0, 'negativeCashDetails should record deficit years');
+  assert.strictEqual(deficitRes.ledger[0].isCashNegative, true, 'Yr 0 should be flagged as cash negative');
+  assert.strictEqual(deficitRes.ledger[0].endCash, 0, 'Cash Account must be floored at $0 and never negative');
+  deficitRes.ledger.forEach(r => {
+    assert.ok(r.endCash >= 0, `Cash Account must never be negative even in deficit (Age ${r.age})`);
+  });
+
+  // Case C: Negative starting Cash Account input -> floored at $0 and triggers alert
+  const negStartRes = Calculator.projectRetirementDecumulation({
+    currentAge: 65,
+    retireAge: 65,
+    withdrawalAge401k: 65,
+    projectionHorizonYears: 5,
+    current401k: 500000,
+    currentCash: -5000,
+    currentEquity: 50000,
+    currentFixedIncome: 50000,
+    currentRothIra: 50000,
+    monthlyExpense: 4000,
+    ss65: 2500,
+    ssClaimAge: 65,
+    spouseSSMode: 'none'
+  });
+
+  assert.strictEqual(negStartRes.hasNegativeCash, true, 'Negative starting cash must trigger alert');
+  assert.ok(negStartRes.ledger[0].endCash >= 0, 'Ending cash must be >= 0');
+
+  console.log(`✓ Test 15: Cash Account (inflows, non-negative floor, and deficit alerts) passed. Default final cash: $${healthyRes.finalCashBalance.toLocaleString()}, Deficit yr0 shortfall: -$${deficitRes.ledger[0].cashDeficit.toLocaleString()}.`);
+}
+
+// Test 16: Other Investment / Rental Income (Real Estate) — Flows into Cash Account & Taxes
+{
+  const defaultConfig = require('../src/config.js');
+  const baseRes = Calculator.projectRetirementDecumulation(defaultConfig, defaultConfig.strategy);
+
+  // Add $3,500/mo rental income starting at Age 65 through Age 90, growing at 2.5%/yr
+  const rentalRes = Calculator.projectRetirementDecumulation({
+    ...defaultConfig,
+    otherInvestmentIncomeMonthly: 3500,
+    otherInvestmentGrowthRate: 0.025,
+    otherInvestmentStartAge: 65,
+    otherInvestmentEndAge: 85
+  }, defaultConfig.strategy);
+
+  // 1. Rental income is active at Age 65-85 and $0 after Age 85
+  assert.ok(rentalRes.ledger[0].otherInvestmentIncome > 0, 'Rental income should be active at Age 65');
+  assert.ok(rentalRes.ledger[1].otherInvestmentIncome > rentalRes.ledger[0].otherInvestmentIncome, 'Rental income should escalate with growth rate');
+  const age86Row = rentalRes.ledger.find(r => r.age === 86);
+  assert.strictEqual(age86Row.otherInvestmentIncome, 0, 'Rental income should stop after otherInvestmentEndAge (85)');
+
+  // 2. Rental gains flow into Cash Account, eliminating the Age 66 cash shortfall and raising final Cash Account balance
+  assert.strictEqual(rentalRes.ledger[1].isCashShortfall, false, 'Rental income of $3,500/mo should eliminate the Age 66 cash shortfall');
+  assert.ok(rentalRes.finalCashBalance > baseRes.finalCashBalance, 'Rental gains must increase ending Cash Account balance');
+  assert.ok(rentalRes.totalLifetimeOtherIncome > 0, 'totalLifetimeOtherIncome should be positive');
+  assert.ok(rentalRes.totalLifetimeTaxes > baseRes.totalLifetimeTaxes, 'Rental income should be included in federal/state tax calculation');
+
+  // 3. Pre-retirement rental income (when startAge < retireAge) adds to Cash Account during accumulation
+  const preRetireAcc = Calculator.projectAccumulation({
+    ...defaultConfig,
+    otherInvestmentIncomeMonthly: 2000,
+    otherInvestmentGrowthRate: 0.0,
+    otherInvestmentStartAge: 61,
+    otherInvestmentEndAge: 100
+  });
+  const baseAcc = Calculator.projectAccumulation(defaultConfig);
+  assert.ok(preRetireAcc.atRetirement.cash > baseAcc.atRetirement.cash + 90000, 'Pre-retirement rental income should accumulate into Cash Account');
+
+  console.log(`✓ Test 16: Other Investment / Rental Income passed (Lifetime Rental: $${rentalRes.totalLifetimeOtherIncome.toLocaleString()}, Final Cash: $${rentalRes.finalCashBalance.toLocaleString()} vs Base $${baseRes.finalCashBalance.toLocaleString()}).`);
+}
+
+// Test 17: Employment / Pre-Retirement Income (Pre-Retirement Surplus -> Cash Acct & Optional Post-Retirement Work)
+{
+  const defaultConfig = require('../src/config.js');
+  const baseAcc = Calculator.projectAccumulation(defaultConfig);
+  const baseDecum = Calculator.projectRetirementDecumulation(defaultConfig, defaultConfig.strategy);
+
+  // Case A: Pre-retirement salary ($180k/yr, 25% tax -> $135k net vs $90k/yr expenses -> ~$45k/yr surplus into Cash), stops at retireAge (65)
+  const empPreInputs = {
+    ...defaultConfig,
+    employmentIncomeAnnual: 180000,
+    employmentGrowthRate: 0.03,
+    employmentEndAge: 65,
+    employmentTaxRate: 0.25
+  };
+  const empAcc = Calculator.projectAccumulation(empPreInputs);
+  const empDecum = Calculator.projectRetirementDecumulation(empPreInputs, defaultConfig.strategy);
+
+  assert.ok(empAcc.atRetirement.cash > baseAcc.atRetirement.cash + 150000, 'Pre-retirement after-tax salary surplus must accumulate in Cash Account');
+  assert.strictEqual(empDecum.ledger[0].employmentIncome, 0, 'Employment income must stop at employmentEndAge (65)');
+  assert.strictEqual(empDecum.ledger[1].isCashShortfall, false, 'Extra pre-retirement Cash accumulation should eliminate Age 66 shortfall');
+
+  // Case B: Continuing part-time / consulting work after retirement (Stop Work Age = 68)
+  const partTimeRes = Calculator.projectRetirementDecumulation({
+    ...defaultConfig,
+    employmentIncomeAnnual: 60000,
+    employmentGrowthRate: 0.0,
+    employmentEndAge: 68,
+    employmentTaxRate: 0.25
+  }, defaultConfig.strategy);
+
+  assert.strictEqual(partTimeRes.ledger[0].employmentIncome, 60000, 'Age 65 should include post-retirement employment income');
+  assert.strictEqual(partTimeRes.ledger[2].employmentIncome, 60000, 'Age 67 should include post-retirement employment income');
+  assert.strictEqual(partTimeRes.ledger[3].employmentIncome, 0, 'Age 68 should have $0 employment income (stopped at 68)');
+  assert.ok(partTimeRes.totalLifetimeEmploymentIncome === 180000, 'Total post-retirement employment income for ages 65-67 should be $180,000');
+  assert.ok(partTimeRes.totalLifetimeTaxes > baseDecum.totalLifetimeTaxes, 'Post-retirement employment income should increase taxes (including 7.65% FICA)');
+
+  console.log(`✓ Test 17: Employment / Pre-Retirement Income passed (Cash @ 65: $${empAcc.atRetirement.cash.toLocaleString()} vs Base $${baseAcc.atRetirement.cash.toLocaleString()}, Part-time 65-67: $${partTimeRes.totalLifetimeEmploymentIncome.toLocaleString()}).`);
+}
+
 console.log('--- All Calculator Unit Tests Passed Successfully! ---');
 
 

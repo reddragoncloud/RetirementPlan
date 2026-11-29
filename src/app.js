@@ -466,6 +466,14 @@ function readFormInputs() {
     spouseAge: g('spouseAge', currentAge),
     spouseClaimAge: g('spouseClaimAge', 67),
     spouseCustomMonthly: g('spouseCustomMonthly', 0),
+    employmentIncomeAnnual: g('employmentIncomeAnnual', 0),
+    employmentGrowthRate: g('employmentGrowthRate', 3.0) / 100,
+    employmentEndAge: g('employmentEndAge', retireAge),
+    employmentTaxRate: g('employmentTaxRate', 25.0) / 100,
+    otherInvestmentIncomeMonthly: g('otherInvestmentIncomeMonthly', 0),
+    otherInvestmentGrowthRate: g('otherInvestmentGrowthRate', 2.5) / 100,
+    otherInvestmentStartAge: g('otherInvestmentStartAge', retireAge),
+    otherInvestmentEndAge: g('otherInvestmentEndAge', 100),
     residenceState: gStr('residenceState', 'NJ'),
     customStateRate: g('customStateRate', 0.0) / 100,
     taxFilingStatus: gStr('taxFilingStatus', 'mfj'),
@@ -612,11 +620,63 @@ function handleInputChange() {
   const accumulation = RetirementCalculator.projectAccumulation(currentInputs);
 
   // Update UI components
+  updateCashNegativeAlert(currentResult);
   updateKpis(currentResult, accumulation, currentStrategies);
   updateRothOptimizerKpis(conversionImpact);
   updateCharts(currentResult, currentInputs, accumulation, currentStrategies, conversionImpact);
   renderLedgerTable(currentResult.ledger);
   updateStrategyRecommendations(currentStrategies, currentResult, currentInputs);
+}
+
+/**
+ * Show or hide the Cash Account Negative Balance / Cash Shortfall Alert Banner
+ */
+function updateCashNegativeAlert(result) {
+  const banner = document.getElementById('cashNegativeAlertBanner');
+  const badge = document.getElementById('cashNegativeAlertBadge');
+  const message = document.getElementById('cashNegativeAlertMessage');
+  if (!banner) return;
+
+  const titleEl = banner.querySelector('h3');
+
+  if (result && result.hasNegativeCash) {
+    banner.className = 'p-3.5 rounded-xl bg-rose-950/80 border border-rose-500/60 shadow-lg shadow-rose-950/40 flex items-start space-x-3';
+    if (titleEl) {
+      titleEl.className = 'font-bold text-rose-300 text-sm';
+      titleEl.textContent = 'Cash Account Deficit Alert — Balance Cannot Be Negative';
+    }
+    const firstDetail = (result.negativeCashDetails && result.negativeCashDetails[0]) || null;
+    if (badge) {
+      badge.className = 'px-2 py-0.5 rounded bg-rose-900/90 text-rose-200 border border-rose-500/40 font-mono text-[11px] font-semibold';
+      badge.textContent = `First Deficit: Age ${result.firstNegativeCashAge} • Peak Shortfall: -${fmtCurr(result.maxCashDeficit)}`;
+    }
+    if (message) {
+      message.className = 'text-rose-100/90 mt-1 leading-relaxed';
+      const yrCount = result.negativeCashYearsCount || 1;
+      const yrLabel = yrCount === 1 ? '1 year' : `${yrCount} years`;
+      const reasonText = firstDetail && firstDetail.reason ? ` Cause: ${firstDetail.reason}.` : '';
+      message.innerHTML = `Your current settings cause the <strong>Cash Account</strong> to drop below $0 starting at <strong>Age ${result.firstNegativeCashAge}</strong> (affecting <strong>${yrLabel}</strong>, total shortfall <strong>-${fmtCurr(result.totalCashDeficit)}</strong>).${reasonText}`;
+    }
+  } else if (result && result.hasCashShortfall) {
+    banner.className = 'p-3.5 rounded-xl bg-amber-950/75 border border-amber-500/50 shadow-lg shadow-amber-950/30 flex items-start space-x-3';
+    if (titleEl) {
+      titleEl.className = 'font-bold text-amber-300 text-sm';
+      titleEl.textContent = 'Cash Account Shortfall Notice — Available Cash Below Spending';
+    }
+    const firstShortfall = (result.cashShortfallDetails && result.cashShortfallDetails[0]) || null;
+    const agesList = (result.cashShortfallDetails || []).slice(0, 5).map(d => `Age ${d.age} (-${fmtCurr(d.shortfall)})`).join(', ');
+    const moreSuffix = (result.cashShortfallDetails && result.cashShortfallDetails.length > 5) ? ` +${result.cashShortfallDetails.length - 5} more` : '';
+    if (badge) {
+      badge.className = 'px-2 py-0.5 rounded bg-amber-900/90 text-amber-200 border border-amber-500/40 font-mono text-[11px] font-semibold';
+      badge.textContent = `${result.cashShortfallYearsCount} Year${result.cashShortfallYearsCount === 1 ? '' : 's'} Affected • First: Age ${result.firstCashShortfallAge}`;
+    }
+    if (message) {
+      message.className = 'text-amber-100/90 mt-1 leading-relaxed';
+      message.innerHTML = `Available cash minus annual spending (expenses + Medicare + taxes) goes negative in: <strong>${agesList}${moreSuffix}</strong>. Other investment buckets were drawn to keep the Cash Account at <strong>$0</strong>. See the amber-highlighted rows in the ledger below.`;
+    }
+  } else {
+    banner.classList.add('hidden');
+  }
 }
 
 /**
@@ -662,8 +722,10 @@ function updateKpis(result, accumulation, strats) {
   }
 
   if (solvencyBadge) {
-    if (result.isSolvent) {
+    if (result.isSolvent && !result.hasNegativeCash) {
       solvencyBadge.innerHTML = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 glow-emerald">✓ Fully Funded</span>`;
+    } else if (result.hasNegativeCash) {
+      solvencyBadge.innerHTML = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-rose-950/80 text-rose-300 border border-rose-500/40">⚠ Cash Deficit @ Age ${result.firstNegativeCashAge}</span>`;
     } else {
       solvencyBadge.innerHTML = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-rose-950/80 text-rose-300 border border-rose-500/40">⚠ Age ${result.depletedAge}</span>`;
     }
@@ -845,11 +907,11 @@ function renderPostRetireBalanceChart(result) {
           pointRadius: 0
         },
         {
-          label: 'Cash Buffer',
+          label: 'Cash Account',
           data: cash,
-          borderColor: '#94a3b8',
-          backgroundColor: '#94a3b8',
-          borderWidth: 1.5,
+          borderColor: '#22d3ee',
+          backgroundColor: '#22d3ee',
+          borderWidth: 2,
           fill: false,
           tension: 0.2,
           pointRadius: 0
@@ -910,6 +972,7 @@ function renderCashflowChart(result) {
   const labels = result.ledger.map(d => `Age ${d.age}`);
   const expenses = result.ledger.map(d => d.totalAnnualNeed);
   const ssIncomes = result.ledger.map(d => d.socialSecurityGross);
+  const otherIncomes = result.ledger.map(d => (d.otherInvestmentIncome || 0) + (d.employmentIncome || 0));
   const totalDraws = result.ledger.map(d => d.totalDrawsGross);
   const taxes = result.ledger.map(d => d.totalTaxes);
   const surpluses = result.ledger.map(d => d.excessSavingsAnnual || 0);
@@ -935,6 +998,13 @@ function renderCashflowChart(result) {
           data: ssIncomes,
           backgroundColor: 'rgba(16, 185, 129, 0.8)',
           borderColor: '#10b981',
+          borderWidth: 1
+        },
+        {
+          label: 'Work / Rental / Other Income',
+          data: otherIncomes,
+          backgroundColor: 'rgba(34, 211, 238, 0.8)',
+          borderColor: '#22d3ee',
           borderWidth: 1
         },
         {
@@ -1115,7 +1185,13 @@ function renderLedgerTable(ledger) {
 
   ledger.forEach(row => {
     const tr = document.createElement('tr');
-    tr.className = 'border-b border-slate-800/80 hover:bg-slate-800/60 text-xs font-mono transition-colors';
+    if (row.isCashNegative) {
+      tr.className = 'border-b border-rose-900/60 bg-rose-950/35 hover:bg-rose-950/55 text-xs font-mono transition-colors';
+    } else if (row.isCashShortfall) {
+      tr.className = 'border-b border-amber-900/50 bg-amber-950/25 hover:bg-amber-950/45 text-xs font-mono transition-colors';
+    } else {
+      tr.className = 'border-b border-slate-800/80 hover:bg-slate-800/60 text-xs font-mono transition-colors';
+    }
 
     const savingsBadge = row.excessSavingsMonthly > 0 
       ? `<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950/90 text-emerald-300 border border-emerald-500/40">+${fmtCurr(row.excessSavingsMonthly)}/mo</span>`
@@ -1160,18 +1236,120 @@ function renderLedgerTable(ledger) {
       }
     }
 
+    // Format Medicare cell with IRMAA badge & tooltip if triggered
+    let medicareHtml = '';
+    if (!row.totalMedicare) {
+      medicareHtml = '<span class="text-slate-600">$0</span>';
+    } else if (row.isIrmaaTriggered) {
+      medicareHtml = `
+        <div class="rmd-tooltip-wrapper">
+          <div class="rmd-tooltip-popup">
+            <div class="font-bold text-amber-400 text-xs mb-1">⚠️ IRMAA Tier ${row.irmaaTier} Triggered</div>
+            <div class="text-[10px] text-slate-300">Base Medicare: <span class="text-white font-mono">${fmtCurr(row.totalMedicare - row.irmaaSurcharge)}</span></div>
+            <div class="text-[10px] text-amber-300">IRMAA Surcharge: <span class="text-amber-300 font-mono">+${fmtCurr(row.irmaaSurcharge)}/yr</span></div>
+            <div class="text-[9px] text-slate-400 mt-1 border-t border-slate-700/70 pt-0.5">MAGI exceeded IRMAA Tier ${row.irmaaTier} threshold</div>
+          </div>
+          <span class="mr-1 px-1 py-0.5 text-[8px] bg-amber-950/80 text-amber-300 border border-amber-500/40 rounded font-mono font-bold">T${row.irmaaTier}</span>
+          <span>${fmtCurr(row.totalMedicare)}</span>
+        </div>
+      `;
+    } else {
+      medicareHtml = fmtCurr(row.totalMedicare);
+    }
+
+    // Format Cash Account cell (with always-visible per-row alert when available cash - spending < 0)
+    let cashAcctHtml = '';
+    const totalSpendingRow = (row.totalAnnualNeed || 0) + (row.totalTaxes || 0);
+    if (row.isCashNegative) {
+      cashAcctHtml = `
+        <div class="rmd-tooltip-wrapper cursor-help inline-flex items-center justify-end gap-1">
+          <div class="rmd-tooltip-popup font-sans">
+            <div class="font-bold text-rose-400 text-[11px] mb-1">🚨 Cash Account Negative (Unfunded)</div>
+            <div class="text-[10px] text-slate-300">Available Cash: <span class="text-white font-mono">${fmtCurr(row.availableCashBeforeDraw)}</span></div>
+            <div class="text-[10px] text-slate-300">Total Spending: <span class="text-rose-300 font-mono">${fmtCurr(totalSpendingRow)}</span></div>
+            <div class="text-[10px] text-rose-200 font-semibold">Unfunded Deficit: <strong class="font-mono">-${fmtCurr(row.cashDeficit)}</strong></div>
+            <div class="text-[10px] text-slate-300 mt-0.5">${row.cashNegativeReason || 'Outflows exceed available cash'}</div>
+            <div class="text-[9px] text-slate-400 mt-1 border-t border-slate-700/70 pt-0.5">Balance floored at $0 (cannot be negative)</div>
+          </div>
+          <span class="px-1.5 py-0.5 text-[9px] bg-rose-950/95 text-rose-300 border border-rose-500/60 rounded font-mono font-bold">⚠ -${fmtCompact(row.cashDeficit).replace('$', '$')}</span>
+          <span class="text-rose-400 font-bold">$0</span>
+        </div>
+      `;
+    } else if (row.isCashShortfall) {
+      cashAcctHtml = `
+        <div class="rmd-tooltip-wrapper cursor-help inline-flex items-center justify-end gap-1">
+          <div class="rmd-tooltip-popup font-sans">
+            <div class="font-bold text-amber-300 text-[11px] mb-1">⚠️ Available Cash Below Spending</div>
+            <div class="text-[10px] text-slate-300">Available Cash: <span class="text-white font-mono">${fmtCurr(row.availableCashBeforeDraw)}</span></div>
+            <div class="text-[10px] text-slate-300">Total Spending (Exp+Med+Tax): <span class="text-rose-300 font-mono">${fmtCurr(totalSpendingRow)}</span></div>
+            <div class="text-[10px] text-amber-200 font-semibold">Cash Gap: <strong class="font-mono">-${fmtCurr(row.cashShortfallAmount)}</strong></div>
+            <div class="text-[9px] text-emerald-300 mt-1 border-t border-slate-700/70 pt-0.5">✓ Covered by portfolio draws (Cash floored at ${fmtCurr(row.endCash)})</div>
+          </div>
+          <span class="px-1.5 py-0.5 text-[9px] bg-amber-950/90 text-amber-300 border border-amber-500/50 rounded font-mono font-semibold">⚠ -${fmtCompact(row.cashShortfallAmount).replace('$', '$')}</span>
+          <span class="text-amber-300 font-semibold">${fmtCurr(row.endCash)}</span>
+        </div>
+      `;
+    } else if (row.cashInflowTotal > 0) {
+      cashAcctHtml = `
+        <div class="rmd-tooltip-wrapper cursor-help">
+          <div class="rmd-tooltip-popup font-sans">
+            <div class="font-bold text-cyan-300 text-[11px] mb-1">Cash Account Inflows</div>
+            <div class="text-[10px] text-slate-300">Unused Money Added: <span class="text-emerald-300 font-mono">+${fmtCurr(row.excessSavingsAnnual)}</span></div>
+            <div class="text-[10px] text-slate-300">Cash Interest/Gains: <span class="text-teal-300 font-mono">+${fmtCurr(row.cashGainsEarned)}</span></div>
+            <div class="text-[10px] text-cyan-200 mt-0.5 border-t border-slate-700/70 pt-0.5">Ending Cash: <strong class="font-mono">${fmtCurr(row.endCash)}</strong></div>
+          </div>
+          <span class="text-cyan-300">${fmtCurr(row.endCash)}</span>
+        </div>
+      `;
+    } else {
+      cashAcctHtml = `<span class="text-cyan-300/90">${fmtCurr(row.endCash)}</span>`;
+    }
+
+    const totalWorkAndOtherInc = (row.employmentIncome || 0) + (row.otherInvestmentIncome || 0);
+    let workOtherHtml = '<span class="text-slate-600">$0</span>';
+    if (totalWorkAndOtherInc > 0) {
+      if ((row.employmentIncome || 0) > 0 && (row.otherInvestmentIncome || 0) > 0) {
+        workOtherHtml = `
+          <div class="rmd-tooltip-wrapper cursor-help">
+            <div class="rmd-tooltip-popup font-sans">
+              <div class="font-bold text-teal-300 text-[11px] mb-1">Work &amp; Other Income</div>
+              <div class="text-[10px] text-slate-300">Employment: <span class="text-sky-300 font-mono">${fmtCurr(row.employmentIncome)}</span></div>
+              <div class="text-[10px] text-slate-300">Rental / Other: <span class="text-teal-300 font-mono">${fmtCurr(row.otherInvestmentIncome)}</span></div>
+            </div>
+            <span>${fmtCurr(totalWorkAndOtherInc)}</span>
+          </div>
+        `;
+      } else {
+        workOtherHtml = fmtCurr(totalWorkAndOtherInc);
+      }
+    }
+
     tr.innerHTML = `
       <td class="px-1.5 py-1.5 text-center text-slate-400 whitespace-nowrap">Yr ${row.yearIndex}</td>
       <td class="px-1.5 py-1.5 text-center text-sky-400 font-bold whitespace-nowrap">${row.age}</td>
       <td class="px-2 py-1.5 text-right text-slate-200 whitespace-nowrap">${fmtCurr(row.startBalance)}</td>
-      <td class="px-2 py-1.5 text-right text-rose-300 whitespace-nowrap">${fmtCurr(row.totalAnnualNeed)}</td>
-      <td class="px-1.5 py-1.5 text-right text-rose-400/90 whitespace-nowrap text-[10px]">${row.totalMedicare ? fmtCurr(row.totalMedicare) : '<span class="text-slate-600">$0</span>'}</td>
+      <td class="px-2 py-1.5 text-right text-rose-300 whitespace-nowrap">${fmtCurr(row.annualLivingExpense)}</td>
+      <td class="px-1.5 py-1.5 text-right text-rose-400/90 whitespace-nowrap text-[10px]">${medicareHtml}</td>
       <td class="px-1.5 py-1.5 text-right text-emerald-400 whitespace-nowrap font-medium">${fmtCurr(row.socialSecurityGross)}</td>
+      <td class="px-1.5 py-1.5 text-right text-teal-300 whitespace-nowrap">${workOtherHtml}</td>
       <td class="px-2 py-1.5 text-right text-amber-300 whitespace-nowrap">${k401Html}</td>
       <td class="px-2 py-1.5 text-right text-purple-300 whitespace-nowrap">${row.rothConversion > 0 ? fmtCurr(row.rothConversion) : '<span class="text-slate-600">$0</span>'}</td>
       <td class="px-2 py-1.5 text-right text-indigo-300 whitespace-nowrap">${fmtCurr(row.drawEquity + row.drawFixed + row.drawCash)}</td>
       <td class="px-1.5 py-1.5 text-right text-orange-300 whitespace-nowrap font-mono">${fmtCurr(row.taxableIncome)}</td>
       <td class="px-1.5 py-1.5 text-right text-orange-400 whitespace-nowrap">${fmtCurr(row.totalTaxes)}</td>
+      <td class="px-2 py-1.5 text-right text-rose-300 font-semibold whitespace-nowrap">
+        <div class="rmd-tooltip-wrapper cursor-help">
+          <div class="rmd-tooltip-popup font-sans">
+            <div class="font-bold text-rose-300 text-[11px] mb-1">Total Annual Outflow</div>
+            <div class="text-[10px] text-slate-300">Living Exp: <span class="text-rose-200 font-mono">${fmtCurr(row.annualLivingExpense)}</span></div>
+            <div class="text-[10px] text-slate-300">Medicare/IRMAA: <span class="text-rose-200 font-mono">${fmtCurr(row.totalMedicare)}</span></div>
+            <div class="text-[10px] text-slate-300">Taxes (Fed+State): <span class="text-orange-300 font-mono">${fmtCurr(row.totalTaxes)}</span></div>
+            <div class="text-[10px] text-white mt-0.5 border-t border-slate-700/70 pt-0.5 font-semibold">Total: <span class="font-mono">${fmtCurr(totalSpendingRow)}</span></div>
+          </div>
+          <span>${fmtCurr(totalSpendingRow)}</span>
+        </div>
+      </td>
+      <td class="px-2 py-1.5 text-right whitespace-nowrap">${cashAcctHtml}</td>
       <td class="px-2 py-1.5 text-right whitespace-nowrap">${savingsBadge}</td>
       <td class="px-2 py-1.5 text-right text-teal-400 whitespace-nowrap">${fmtCurr(row.growthEarned)}</td>
       <td class="px-2 py-1.5 text-right font-bold whitespace-nowrap ${row.endTotalBalance > 0 ? 'text-sky-300' : 'text-rose-400'}">${fmtCurr(row.endTotalBalance)}</td>
@@ -1196,10 +1374,10 @@ function updateStrategyRecommendations(strats, result, inputs) {
   const ssGainPerYear = ssAt67Annual - ssAt65Annual;
 
   let fixedSavingsNotice = '';
-  if (inputs.withdrawalMode === 'fixed_rate' && result.totalLifetimeExcessSavings > 0) {
+  if (result.totalLifetimeExcessSavings > 0 || result.totalLifetimeCashGains > 0) {
     fixedSavingsNotice = `
-      <div class="mt-2.5 pt-2 border-t border-sky-500/20 text-xs text-sky-200">
-        💰 <strong>Surplus Cashflow:</strong> With a fixed ${((inputs.withdrawalRate401k || 0.04)*100).toFixed(1)}% 401(k) draw rate, your total inflows exceed spending, accumulating <strong>${fmtCurr(result.totalLifetimeExcessSavings)}</strong> in reinvested excess savings.
+      <div class="mt-2.5 pt-2 border-t border-sky-500/20 text-xs text-cyan-200">
+        💰 <strong>Cash Account Accumulation:</strong> Unused money (<strong>${fmtCurr(result.totalLifetimeExcessSavings)}</strong>) and cash interest gains (<strong>${fmtCurr(result.totalLifetimeCashGains)}</strong>) flow into your Cash Account, ending at <strong>${fmtCurr(result.finalCashBalance)}</strong>.
       </div>
     `;
   }
@@ -1248,11 +1426,11 @@ function exportLedgerToCsv() {
   const headers = [
     'Year', 'Age', '401k Eligible', 'Starting Balance', 'Living Expense Base',
     'Medicare Part A', 'Medicare Part B', 'Medicare Part C', 'Medicare Part D',
-    'Medigap', 'Total Annual Need', 'Primary SS', 'Spouse SS', 'Total Social Security Received', '401k Draw',
+    'Medigap', 'IRMAA Surcharge', 'IRMAA Tier', 'Total Annual Need', 'Primary SS', 'Spouse SS', 'Total Social Security Received', 'Employment Income', 'Other Investment/Rental Income', '401k Draw',
     'Mandatory RMD', 'Planned 401k Draw', 'RMD Elevated', 'Roth Conversion',
     'Brokerage/Cash Draw', 'Taxable Income', 'Taxes Paid', 'Excess Savings (Annual)', 'Excess Savings (Monthly)',
     'Growth Earned', 'Ending Total Balance', 'Ending 401k', 'Ending Roth', 'Ending Equity',
-    'Ending Fixed Income', 'Ending Cash'
+    'Ending Fixed Income', 'Total Expense (Living+Medicare+Tax)', 'Ending Cash Account', 'Cash Gains Earned', 'Available Cash Minus Spending', 'Cash Shortfall Alert', 'Cash Negative Alert', 'Cash Deficit'
   ];
 
   const rows = currentResult.ledger.map(r => [
@@ -1266,10 +1444,14 @@ function exportLedgerToCsv() {
     r.medicarePartC,
     r.medicarePartD,
     r.medigap,
+    r.irmaaSurcharge || 0,
+    r.isIrmaaTriggered ? `Tier ${r.irmaaTier}` : 'None',
     r.totalAnnualNeed,
     r.primarySS !== undefined ? r.primarySS : r.socialSecurityGross,
     r.spouseSS !== undefined ? r.spouseSS : 0,
     r.socialSecurityGross,
+    r.employmentIncome || 0,
+    r.otherInvestmentIncome || 0,
     r.draw401k,
     r.rmdRequired || 0,
     r.plannedDraw401k || r.draw401k,
@@ -1286,7 +1468,13 @@ function exportLedgerToCsv() {
     r.endRoth,
     r.endEquity,
     r.endFixedIncome,
-    r.endCash
+    (r.totalAnnualNeed || 0) + (r.totalTaxes || 0),
+    r.endCash,
+    r.cashGainsEarned || 0,
+    r.cashNetBeforeLiquidation !== undefined ? r.cashNetBeforeLiquidation : 0,
+    r.isCashShortfall ? 'Yes' : 'No',
+    r.isCashNegative ? 'Yes' : 'No',
+    r.cashDeficit || 0
   ]);
 
   const csvContent = [
