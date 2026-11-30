@@ -717,6 +717,14 @@ console.log('--- Starting Retirement Calculator Unit Tests ---');
   assert.strictEqual(empDecum.ledger[0].employmentIncome, 0, 'Employment income must stop at employmentEndAge (65)');
   assert.strictEqual(empDecum.ledger[1].isCashShortfall, false, 'Extra pre-retirement Cash accumulation should eliminate Age 66 shortfall');
 
+  // Case A2: Pre-tax 401(k) contribution ($33,500/yr) is deducted pre-tax from salary (goes to 401k, reduces Cash take-home)
+  const empWith401kAcc = Calculator.projectAccumulation({
+    ...empPreInputs,
+    annualContribution401k: 33500
+  });
+  assert.ok(empWith401kAcc.atRetirement.k401 > empAcc.atRetirement.k401 + 100000, '401(k) contributions must grow 401(k) balance');
+  assert.ok(empWith401kAcc.atRetirement.cash < empAcc.atRetirement.cash - 90000, 'Pre-tax 401(k) contributions must reduce cash take-home without double-counting');
+
   // Case B: Continuing part-time / consulting work after retirement (Stop Work Age = 68)
   const partTimeRes = Calculator.projectRetirementDecumulation({
     ...defaultConfig,

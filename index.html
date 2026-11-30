@@ -271,8 +271,16 @@
             </div>
           </div>
 
+          <div>
+            <label class="block text-[11px] text-amber-300 font-medium mb-1">Annual Pre-Tax 401(k) Contribution ($/yr)</label>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500 text-xs">$</span>
+              <input type="text" inputmode="decimal" id="annualContribution401k" value="0" class="format-number w-full bg-slate-900/90 border border-slate-700 rounded-lg pl-7 pr-3 py-1.5 text-sm font-mono text-amber-200 focus:outline-none focus:ring-1 focus:ring-amber-500" />
+            </div>
+          </div>
+
           <p class="text-[10px] text-slate-400 leading-snug">
-            Before retirement, after-tax salary minus living expenses flows into your <strong class="text-cyan-300">Cash Account</strong>. Set <em>Stop Work Age &gt; Retire Age</em> to model part-time/consulting work in retirement (taxed + 7.65% FICA).
+            Before retirement, pre-tax 401(k) contributions are deducted from salary (added to 401k), and remaining after-tax salary minus living expenses flows into your <strong class="text-cyan-300">Cash Account</strong>. Set <em>Stop Work Age &gt; Retire Age</em> to model part-time work in retirement.
           </p>
         </div>
 

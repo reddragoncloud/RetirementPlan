@@ -193,14 +193,16 @@
         }
 
         let preRetireEmpNetSurplus = 0;
+        const active401kContrib = (age < empEndAge) ? annualContribution401k : 0;
         if (empIncomeAnnual > 0 && age < empEndAge) {
           const grossSalary = empIncomeAnnual * Math.pow(1 + empGrowth, yr);
-          const netSalary = grossSalary * (1 - empTaxRate);
+          const taxableSalary = Math.max(0, grossSalary - active401kContrib);
+          const netSalary = taxableSalary * (1 - empTaxRate);
           const livingExpYr = preRetireAnnualExpBase * Math.pow(1 + preRetireExpInflation, yr);
           preRetireEmpNetSurplus = netSalary - livingExpYr;
         }
 
-        k401 = k401 * (1 + growthPre) + annualContribution401k;
+        k401 = k401 * (1 + growthPre) + active401kContrib;
         roth = roth * (1 + growthPre) + annualContributionRoth;
         equity = equity * (1 + growthPre) + annualContributionEquity;
         fixedIncome = fixedIncome * (1 + fixedReturn) + annualContributionFixed;

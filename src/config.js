@@ -44,6 +44,7 @@ const DEFAULT_RETIREMENT_CONFIG = {
   employmentGrowthRate: 3.0,       // Annual salary raise / growth rate (%)
   employmentEndAge: 65,            // Age when employment income stops (defaults to retireAge; > retireAge for part-time work)
   employmentTaxRate: 25.0,         // Est. effective tax rate on pre-retirement salary (Fed + State + FICA %)
+  annualContribution401k: 0,       // Annual pre-tax 401(k) contribution before retirement ($/year, deducted pre-tax from salary)
 
   // ----------------------------------------------------------------------------
   // 3C. OTHER INVESTMENT / RENTAL INCOME (Real Estate, Rentals — adds to Cash Account)
