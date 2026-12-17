@@ -26,6 +26,8 @@ const baseConfig = typeof DEFAULT_RETIREMENT_CONFIG !== 'undefined' ? DEFAULT_RE
   currentRothIra: 180000,
   growthRatePreRetire: 7.0,
   growthRatePostRetire: 5.0,
+  growthRateFixedIncome: 4.0,
+  growthRateCash: 2.0,
   ssColaRate: 2.5,
   ss65: 2800,
   ss67: 3200,
@@ -39,8 +41,12 @@ const baseConfig = typeof DEFAULT_RETIREMENT_CONFIG !== 'undefined' ? DEFAULT_RE
   taxFilingStatus: 'mfj',
   monthlyExpense: 6000,
   expenseInflationRate: 2.5,
+  annualTravelExpense: 0,
+  travelEndAge: 80,
   withdrawalRate401k: 4.0,
   withdrawalMode: 'expense_driven',
+  acaSilverMonthly: 1100.00,
+  enableAcaSubsidy: true,
   medicarePartA: 0.00,
   medicarePartB: 174.70,
   medicarePartC: 0.00,
@@ -80,6 +86,7 @@ const PRESETS = {
     expenseInflationRate: 2.5,
     withdrawalRate401k: 3.5,
     withdrawalMode: 'expense_driven',
+    acaSilverMonthly: 1100.00,
     medicarePartA: 0.00,
     medicarePartB: 174.70,
     medicarePartC: 0.00,
@@ -314,6 +321,53 @@ function setupEventListeners() {
     });
   }
 
+  const enableAcaSubsidyCheckbox = document.getElementById('enableAcaSubsidy');
+  if (enableAcaSubsidyCheckbox) {
+    enableAcaSubsidyCheckbox.addEventListener('change', () => {
+      handleInputChange();
+    });
+  }
+
+  // Enforce Other Investment End Age >= Start Age on change/blur
+  const otherStartEl = document.getElementById('otherInvestmentStartAge');
+  const otherEndEl = document.getElementById('otherInvestmentEndAge');
+  if (otherStartEl && otherEndEl) {
+    const syncOtherAges = () => {
+      const sVal = parseFloat(otherStartEl.value);
+      const eVal = parseFloat(otherEndEl.value);
+      if (!isNaN(sVal)) {
+        otherEndEl.min = sVal;
+        if (isNaN(eVal) || eVal < sVal) {
+          otherEndEl.value = sVal;
+        }
+      }
+      handleInputChange();
+    };
+    otherStartEl.addEventListener('change', syncOtherAges);
+    otherEndEl.addEventListener('change', syncOtherAges);
+    otherEndEl.addEventListener('blur', syncOtherAges);
+  }
+
+  // Keep Retirement Age and Employment Stop Work Age strictly synced in both directions
+  const retireAgeEl = document.getElementById('retireAge');
+  const empEndAgeEl = document.getElementById('employmentEndAge');
+  if (retireAgeEl && empEndAgeEl) {
+    const syncFromRetire = () => {
+      if (retireAgeEl.value !== '') {
+        empEndAgeEl.value = retireAgeEl.value;
+      }
+    };
+    const syncFromEmpEnd = () => {
+      if (empEndAgeEl.value !== '') {
+        retireAgeEl.value = empEndAgeEl.value;
+      }
+    };
+    retireAgeEl.addEventListener('input', syncFromRetire);
+    retireAgeEl.addEventListener('change', () => { syncFromRetire(); handleInputChange(); });
+    empEndAgeEl.addEventListener('input', syncFromEmpEnd);
+    empEndAgeEl.addEventListener('change', () => { syncFromEmpEnd(); handleInputChange(); });
+  }
+
   const rothStartAgeInput = document.getElementById('rothConversionStartAge');
   if (rothStartAgeInput) {
     rothStartAgeInput.addEventListener('input', () => {
@@ -438,6 +492,7 @@ function readFormInputs() {
   const yearsToRetire = Math.max(0, retireAge - currentAge);
   const withdrawalAge401k = g('withdrawalAge401k', retireAge);
   const enforceIrmaaEl = document.getElementById('enforceIrmaaCap');
+  const enableAcaSubsidyEl = document.getElementById('enableAcaSubsidy');
 
   return {
     currentAge,
@@ -457,6 +512,8 @@ function readFormInputs() {
     annualContributionCash: g('annualContributionCash', 0),
     growthRatePreRetire: g('growthRatePreRetire', 7.0) / 100,
     growthRatePostRetire: g('growthRatePostRetire', 5.0) / 100,
+    growthRateFixedIncome: g('growthRateFixedIncome', 4.0) / 100,
+    growthRateCash: g('growthRateCash', 2.0) / 100,
     ssColaRate: g('ssColaRate', 2.5) / 100,
     ss65: g('ss65', 3353),
     ss67: g('ss67', 3995),
@@ -469,18 +526,22 @@ function readFormInputs() {
     employmentIncomeAnnual: g('employmentIncomeAnnual', 0),
     employmentGrowthRate: g('employmentGrowthRate', 3.0) / 100,
     employmentEndAge: g('employmentEndAge', retireAge),
-    employmentTaxRate: g('employmentTaxRate', 25.0) / 100,
+    employmentTaxRate: g('employmentTaxRate', 0) / 100,
     otherInvestmentIncomeMonthly: g('otherInvestmentIncomeMonthly', 0),
     otherInvestmentGrowthRate: g('otherInvestmentGrowthRate', 2.5) / 100,
     otherInvestmentStartAge: g('otherInvestmentStartAge', retireAge),
-    otherInvestmentEndAge: g('otherInvestmentEndAge', 100),
+    otherInvestmentEndAge: Math.max(g('otherInvestmentStartAge', retireAge), g('otherInvestmentEndAge', 100)),
     residenceState: gStr('residenceState', 'NJ'),
     customStateRate: g('customStateRate', 0.0) / 100,
     taxFilingStatus: gStr('taxFilingStatus', 'mfj'),
     monthlyExpense: g('monthlyExpense', 6000),
     expenseInflationRate: g('expenseInflationRate', 2.5) / 100,
+    annualTravelExpense: g('annualTravelExpense', 0),
+    travelEndAge: g('travelEndAge', 80),
     withdrawalRate401k: g('withdrawalRate401k', 4.0) / 100,
     withdrawalMode: gStr('withdrawalMode', 'expense_driven'),
+    acaSilverMonthly: g('acaSilverMonthly', 1100),
+    enableAcaSubsidy: enableAcaSubsidyEl ? enableAcaSubsidyEl.checked : true,
     medicarePartA: g('medicarePartA', 0),
     medicarePartB: g('medicarePartB', 174.70),
     medicarePartC: g('medicarePartC', 0),
@@ -624,7 +685,7 @@ function handleInputChange() {
   updateKpis(currentResult, accumulation, currentStrategies);
   updateRothOptimizerKpis(conversionImpact);
   updateCharts(currentResult, currentInputs, accumulation, currentStrategies, conversionImpact);
-  renderLedgerTable(currentResult.ledger);
+  renderLedgerTable(currentResult.ledger, currentResult.preRetirementLedger);
   updateStrategyRecommendations(currentStrategies, currentResult, currentInputs);
 }
 
@@ -842,7 +903,7 @@ function renderPostRetireBalanceChart(result) {
   const roth = result.ledger.map(d => d.endRoth);
   const equity = result.ledger.map(d => d.endEquity);
   const fixed = result.ledger.map(d => d.endFixedIncome);
-  const cash = result.ledger.map(d => d.endCash);
+  const liquidAssets = result.ledger.map(d => d.endLiquidAssets !== undefined ? d.endLiquidAssets : (d.endCash + d.endFixedIncome + d.endEquity + d.endRoth));
 
   if (balanceChartInstance) {
     balanceChartInstance.destroy();
@@ -907,14 +968,15 @@ function renderPostRetireBalanceChart(result) {
           pointRadius: 0
         },
         {
-          label: 'Cash Account',
-          data: cash,
-          borderColor: '#22d3ee',
-          backgroundColor: '#22d3ee',
-          borderWidth: 2,
+          label: 'Liquid Acct (Non-401k)',
+          data: liquidAssets,
+          borderColor: '#f43f5e',
+          backgroundColor: '#f43f5e',
+          borderWidth: 2.8,
           fill: false,
           tension: 0.2,
-          pointRadius: 0
+          pointRadius: 2.5,
+          pointHoverRadius: 5
         }
       ]
     },
@@ -1175,17 +1237,21 @@ function showChartTab(tab) {
 }
 
 /**
- * Render year-by-year detailed ledger table
+ * Render year-by-year detailed ledger table (Pre-Retirement working years + Post-Retirement decumulation)
  */
-function renderLedgerTable(ledger) {
+function renderLedgerTable(ledger, preRetirementLedger = []) {
   const tbody = document.getElementById('ledgerTableBody');
   if (!tbody) return;
 
   tbody.innerHTML = '';
 
-  ledger.forEach(row => {
+  const allRows = [...(preRetirementLedger || []), ...(ledger || [])];
+
+  allRows.forEach(row => {
     const tr = document.createElement('tr');
-    if (row.isCashNegative) {
+    if (row.isPreRetirement) {
+      tr.className = 'border-b border-sky-900/50 bg-sky-950/20 hover:bg-sky-950/40 text-xs font-mono transition-colors';
+    } else if (row.isCashNegative) {
       tr.className = 'border-b border-rose-900/60 bg-rose-950/35 hover:bg-rose-950/55 text-xs font-mono transition-colors';
     } else if (row.isCashShortfall) {
       tr.className = 'border-b border-amber-900/50 bg-amber-950/25 hover:bg-amber-950/45 text-xs font-mono transition-colors';
@@ -1198,7 +1264,11 @@ function renderLedgerTable(ledger) {
       : `<span class="text-slate-600 font-normal">$0</span>`;
 
     let k401Html = '<span class="text-slate-600 text-[10px]">Locked</span>';
-    if (row.is401kEligible) {
+    if (row.isPreRetirement) {
+      k401Html = (row.contribution401k || 0) > 0
+        ? `<span class="text-emerald-300 font-semibold" title="Pre-tax 401(k) contribution">+${fmtCurr(row.contribution401k)}</span>`
+        : '<span class="text-slate-600 text-[10px]">$0</span>';
+    } else if (row.is401kEligible) {
       if (row.age >= 73 && row.rmdRequired > 0) {
         if (row.isRmdElevated) {
           k401Html = `
@@ -1236,10 +1306,56 @@ function renderLedgerTable(ledger) {
       }
     }
 
-    // Format Medicare cell with IRMAA badge & tooltip if triggered
+    // Format Healthcare cell with ACA (Obamacare) Silver (<65), ACA Subsidies, and/or Medicare + IRMAA (65+)
     let medicareHtml = '';
-    if (!row.totalMedicare) {
+    const acaAmt = row.acaCost || 0;
+    const acaGross = row.acaGrossCost || acaAmt;
+    const acaSub = row.acaSubsidy || 0;
+    const medOnlyAmt = row.medicareOnlyTotal !== undefined ? row.medicareOnlyTotal : (row.totalMedicare - acaAmt);
+    const hasAcaCoverage = (row.acaCoveredCount || 0) > 0 && acaGross > 0;
+
+    if (!row.totalMedicare && !hasAcaCoverage) {
       medicareHtml = '<span class="text-slate-600">$0</span>';
+    } else if (hasAcaCoverage && medOnlyAmt > 0) {
+      const subLine = acaSub > 0
+        ? `<div class="text-[10px] text-emerald-300">ACA Subsidy (${row.isMedicaidEligible ? 'Medicaid <138% FPL' : row.acaFplPct + '% FPL'}): <span class="font-mono">-${fmtCurr(acaSub)}</span></div>`
+        : (row.isAcaCliffTriggered ? `<div class="text-[10px] text-amber-300">⚠️ MAGI &gt; 400% FPL (${row.acaFplPct}%) — $0 subsidy</div>` : '');
+      medicareHtml = `
+        <div class="rmd-tooltip-wrapper cursor-help">
+          <div class="rmd-tooltip-popup font-sans">
+            <div class="font-bold text-sky-300 text-xs mb-1">ACA Silver + Medicare Bridge</div>
+            <div class="text-[10px] text-slate-300">ACA Silver Gross (${row.acaCoveredCount} &lt;65): <span class="text-sky-200 font-mono">${fmtCurr(acaGross)}</span></div>
+            ${subLine}
+            <div class="text-[10px] text-slate-300">ACA Net Out-of-Pocket: <span class="text-sky-300 font-mono">${fmtCurr(acaAmt)}</span></div>
+            <div class="text-[10px] text-slate-300">Medicare (${row.medicareCoveredCount} 65+): <span class="text-rose-200 font-mono">${fmtCurr(medOnlyAmt)}</span></div>
+            ${row.isIrmaaTriggered ? `<div class="text-[10px] text-amber-300">Includes IRMAA Tier ${row.irmaaTier}: <span class="font-mono">+${fmtCurr(row.irmaaSurcharge)}</span></div>` : ''}
+            <div class="text-[10px] text-white mt-0.5 border-t border-slate-700/70 pt-0.5 font-semibold">Total: <span class="font-mono">${fmtCurr(row.totalMedicare)}</span></div>
+          </div>
+          <span class="mr-1 px-1 py-0.5 text-[8px] ${acaSub > 0 ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/40' : 'bg-sky-950/90 text-sky-300 border-sky-500/40'} border rounded font-mono font-bold">ACA+M</span>
+          <span>${fmtCurr(row.totalMedicare)}</span>
+        </div>
+      `;
+    } else if (hasAcaCoverage) {
+      const badgeText = row.isMedicaidEligible ? 'MEDICAID' : (acaSub > 0 ? 'ACA-SUB' : 'ACA');
+      const badgeCls = acaSub > 0
+        ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/40'
+        : (row.isAcaCliffTriggered ? 'bg-amber-950/90 text-amber-300 border-amber-500/40' : 'bg-sky-950/90 text-sky-300 border-sky-500/40');
+      const subDetail = acaSub > 0
+        ? `<div class="text-[10px] text-emerald-300">Gov. Subsidy (${row.isMedicaidEligible ? '<138% FPL Medicaid' : row.acaFplPct + '% FPL'}): <strong class="font-mono">-${fmtCurr(acaSub)}/yr</strong></div>`
+        : (row.isAcaCliffTriggered ? `<div class="text-[10px] text-amber-300">⚠️ MAGI &gt; 400% FPL (${row.acaFplPct}%) — $0 subsidy</div>` : '');
+      medicareHtml = `
+        <div class="rmd-tooltip-wrapper cursor-help">
+          <div class="rmd-tooltip-popup font-sans">
+            <div class="font-bold text-sky-300 text-xs mb-1">ACA (Obamacare) Silver Plan</div>
+            <div class="text-[10px] text-slate-300">Covered Persons (&lt; Age 65): <span class="text-white font-mono">${row.acaCoveredCount || 1}</span></div>
+            <div class="text-[10px] text-slate-300">Gross Silver Premium: <span class="text-sky-200 font-mono">${fmtCurr(acaGross)}/yr</span></div>
+            ${subDetail}
+            <div class="text-[10px] text-white mt-0.5 border-t border-slate-700/70 pt-0.5 font-semibold">Net Out-of-Pocket: <span class="font-mono">${fmtCurr(acaAmt)}/yr</span></div>
+          </div>
+          <span class="mr-1 px-1 py-0.5 text-[8px] ${badgeCls} border rounded font-mono font-bold">${badgeText}</span>
+          <span>${fmtCurr(row.totalMedicare)}</span>
+        </div>
+      `;
     } else if (row.isIrmaaTriggered) {
       medicareHtml = `
         <div class="rmd-tooltip-wrapper">
@@ -1257,18 +1373,37 @@ function renderLedgerTable(ledger) {
       medicareHtml = fmtCurr(row.totalMedicare);
     }
 
-    // Format Cash Account cell (with always-visible per-row alert when available cash - spending < 0)
+    // Format Liquid Acct cell (All Non-401k: Cash + Fixed Income + Equity + Roth IRA)
+    // Shows badges when Cash hits $0 and pulls from Roth/Fixed/Equity, or alerts if Liquid Acct goes negative
     let cashAcctHtml = '';
     const totalSpendingRow = (row.totalAnnualNeed || 0) + (row.totalTaxes || 0);
+    const displayLiquidAcct = row.endLiquidAssets !== undefined
+      ? row.endLiquidAssets
+      : ((row.endCash || 0) + (row.endFixedIncome || 0) + (row.endEquity || 0) + (row.endRoth || 0));
+    const pulledSources = [];
+    if ((row.drawFixed || 0) > 0) pulledSources.push({ label: 'Fixed Income', short: 'FIX', amt: row.drawFixed, cls: 'text-purple-300' });
+    if ((row.drawEquity || 0) > 0) pulledSources.push({ label: 'Equity (Brokerage)', short: 'EQ', amt: row.drawEquity, cls: 'text-indigo-300' });
+    if ((row.drawRoth || 0) > 0) pulledSources.push({ label: 'Roth IRA (Tax-Free)', short: 'ROTH', amt: row.drawRoth, cls: 'text-emerald-300' });
+
+    const liquidRothBal = row.endLiquidRoth !== undefined ? row.endLiquidRoth : (row.endRoth || 0);
+    const convertedRothBal = row.endConvertedRoth || 0;
+    const liquidBreakdownRows = `
+      <div class="text-[10px] text-slate-300">Cash Reserve: <span class="text-cyan-200 font-mono">${fmtCurr(row.endCash)}</span></div>
+      <div class="text-[10px] text-slate-300">Fixed Income: <span class="text-purple-200 font-mono">${fmtCurr(row.endFixedIncome)}</span></div>
+      <div class="text-[10px] text-slate-300">Equity (Taxable): <span class="text-indigo-200 font-mono">${fmtCurr(row.endEquity)}</span></div>
+      <div class="text-[10px] text-slate-300">Original Roth IRA: <span class="text-emerald-300 font-mono">${fmtCurr(liquidRothBal)}</span></div>
+      ${convertedRothBal > 0 ? `<div class="text-[9px] text-slate-400 italic">401(k)→Roth Converted (excl.): <span class="font-mono">${fmtCurr(convertedRothBal)}</span></div>` : ''}
+    `;
+
     if (row.isCashNegative) {
       cashAcctHtml = `
         <div class="rmd-tooltip-wrapper cursor-help inline-flex items-center justify-end gap-1">
           <div class="rmd-tooltip-popup font-sans">
-            <div class="font-bold text-rose-400 text-[11px] mb-1">🚨 Cash Account Negative (Unfunded)</div>
-            <div class="text-[10px] text-slate-300">Available Cash: <span class="text-white font-mono">${fmtCurr(row.availableCashBeforeDraw)}</span></div>
+            <div class="font-bold text-rose-400 text-[11px] mb-1">🚨 Liquid Acct Negative (Unfunded)</div>
+            <div class="text-[10px] text-slate-300">Available Liquid (Non-401k): <span class="text-white font-mono">${fmtCurr(row.availableCashBeforeDraw)}</span></div>
             <div class="text-[10px] text-slate-300">Total Spending: <span class="text-rose-300 font-mono">${fmtCurr(totalSpendingRow)}</span></div>
             <div class="text-[10px] text-rose-200 font-semibold">Unfunded Deficit: <strong class="font-mono">-${fmtCurr(row.cashDeficit)}</strong></div>
-            <div class="text-[10px] text-slate-300 mt-0.5">${row.cashNegativeReason || 'Outflows exceed available cash'}</div>
+            <div class="text-[10px] text-slate-300 mt-0.5">${row.cashNegativeReason || 'Outflows exceed all liquid & eligible accounts'}</div>
             <div class="text-[9px] text-slate-400 mt-1 border-t border-slate-700/70 pt-0.5">Balance floored at $0 (cannot be negative)</div>
           </div>
           <span class="px-1.5 py-0.5 text-[9px] bg-rose-950/95 text-rose-300 border border-rose-500/60 rounded font-mono font-bold">⚠ -${fmtCompact(row.cashDeficit).replace('$', '$')}</span>
@@ -1279,30 +1414,51 @@ function renderLedgerTable(ledger) {
       cashAcctHtml = `
         <div class="rmd-tooltip-wrapper cursor-help inline-flex items-center justify-end gap-1">
           <div class="rmd-tooltip-popup font-sans">
-            <div class="font-bold text-amber-300 text-[11px] mb-1">⚠️ Available Cash Below Spending</div>
-            <div class="text-[10px] text-slate-300">Available Cash: <span class="text-white font-mono">${fmtCurr(row.availableCashBeforeDraw)}</span></div>
+            <div class="font-bold text-amber-300 text-[11px] mb-1">⚠️ Liquid Acct Below Spending</div>
+            <div class="text-[10px] text-slate-300">Available Liquid (Non-401k): <span class="text-white font-mono">${fmtCurr(row.availableCashBeforeDraw)}</span></div>
             <div class="text-[10px] text-slate-300">Total Spending (Exp+Med+Tax): <span class="text-rose-300 font-mono">${fmtCurr(totalSpendingRow)}</span></div>
-            <div class="text-[10px] text-amber-200 font-semibold">Cash Gap: <strong class="font-mono">-${fmtCurr(row.cashShortfallAmount)}</strong></div>
-            <div class="text-[9px] text-emerald-300 mt-1 border-t border-slate-700/70 pt-0.5">✓ Covered by portfolio draws (Cash floored at ${fmtCurr(row.endCash)})</div>
+            <div class="text-[10px] text-amber-200 font-semibold">Shortfall Gap: <strong class="font-mono">-${fmtCurr(row.cashShortfallAmount)}</strong></div>
+            <div class="text-[9px] text-emerald-300 mt-1 border-t border-slate-700/70 pt-0.5">✓ Covered by 401(k) draws (Ending Liquid: ${fmtCurr(displayLiquidAcct)})</div>
           </div>
           <span class="px-1.5 py-0.5 text-[9px] bg-amber-950/90 text-amber-300 border border-amber-500/50 rounded font-mono font-semibold">⚠ -${fmtCompact(row.cashShortfallAmount).replace('$', '$')}</span>
-          <span class="text-amber-300 font-semibold">${fmtCurr(row.endCash)}</span>
+          <span class="text-amber-300 font-semibold">${fmtCurr(displayLiquidAcct)}</span>
         </div>
       `;
-    } else if (row.cashInflowTotal > 0) {
+    } else if (pulledSources.length > 0) {
+      const badgeLabel = pulledSources.length === 1 ? pulledSources[0].short : pulledSources.map(s => s.short).join('+');
+      const pulledLines = pulledSources
+        .map(s => `<div class="text-[10px] ${s.cls}">Pulled from ${s.label}: <strong class="font-mono">${fmtCurr(s.amt)}</strong></div>`)
+        .join('');
       cashAcctHtml = `
         <div class="rmd-tooltip-wrapper cursor-help">
           <div class="rmd-tooltip-popup font-sans">
-            <div class="font-bold text-cyan-300 text-[11px] mb-1">Cash Account Inflows</div>
-            <div class="text-[10px] text-slate-300">Unused Money Added: <span class="text-emerald-300 font-mono">+${fmtCurr(row.excessSavingsAnnual)}</span></div>
-            <div class="text-[10px] text-slate-300">Cash Interest/Gains: <span class="text-teal-300 font-mono">+${fmtCurr(row.cashGainsEarned)}</span></div>
-            <div class="text-[10px] text-cyan-200 mt-0.5 border-t border-slate-700/70 pt-0.5">Ending Cash: <strong class="font-mono">${fmtCurr(row.endCash)}</strong></div>
+            <div class="font-bold text-emerald-300 text-xs mb-1">💡 Cash Reserve Out — Liquid Draw</div>
+            ${pulledLines}
+            <div class="mt-1 pt-1 border-t border-slate-700/70">
+              ${liquidBreakdownRows}
+            </div>
+            <div class="text-[10px] text-white mt-0.5 border-t border-slate-700/70 pt-0.5 font-semibold">Total Liquid Acct: <span class="font-mono">${fmtCurr(displayLiquidAcct)}</span></div>
           </div>
-          <span class="text-cyan-300">${fmtCurr(row.endCash)}</span>
+          <span class="mr-1 px-1 py-0.5 text-[8px] bg-emerald-950/90 text-emerald-300 border border-emerald-500/40 rounded font-mono font-bold">${badgeLabel}</span>
+          <span class="text-cyan-300">${fmtCurr(displayLiquidAcct)}</span>
         </div>
       `;
     } else {
-      cashAcctHtml = `<span class="text-cyan-300/90">${fmtCurr(row.endCash)}</span>`;
+      const inflowLines = row.cashInflowTotal > 0
+        ? `<div class="text-[10px] text-slate-300">Unused Money Added: <span class="text-emerald-300 font-mono">+${fmtCurr(row.excessSavingsAnnual)}</span></div>
+           <div class="text-[10px] text-slate-300">Cash Interest/Gains: <span class="text-teal-300 font-mono">+${fmtCurr(row.cashGainsEarned)}</span></div>`
+        : '';
+      cashAcctHtml = `
+        <div class="rmd-tooltip-wrapper cursor-help">
+          <div class="rmd-tooltip-popup font-sans">
+            <div class="font-bold text-cyan-300 text-[11px] mb-1">Liquid Assets (All Non-401k)</div>
+            ${liquidBreakdownRows}
+            ${inflowLines}
+            <div class="text-[10px] text-white mt-0.5 border-t border-slate-700/70 pt-0.5 font-semibold">Total Liquid Acct: <strong class="font-mono">${fmtCurr(displayLiquidAcct)}</strong></div>
+          </div>
+          <span class="text-cyan-300">${fmtCurr(displayLiquidAcct)}</span>
+        </div>
+      `;
     }
 
     const totalWorkAndOtherInc = (row.employmentIncome || 0) + (row.otherInvestmentIncome || 0);
@@ -1324,25 +1480,84 @@ function renderLedgerTable(ledger) {
       }
     }
 
+    const brokerCashTotal = (row.drawEquity || 0) + (row.drawFixed || 0) + (row.drawCash || 0) + (row.drawRoth || 0);
+    const brokerCashHtml = brokerCashTotal > 0
+      ? `
+        <div class="rmd-tooltip-wrapper cursor-help">
+          <div class="rmd-tooltip-popup font-sans">
+            <div class="font-bold text-indigo-300 text-[11px] mb-1">Brokerage &amp; Cash Draws</div>
+            <div class="text-[10px] text-slate-300">Equity Draw: <span class="text-indigo-200 font-mono">${fmtCurr(row.drawEquity)}</span></div>
+            <div class="text-[10px] text-slate-300">Fixed Income Draw: <span class="text-purple-200 font-mono">${fmtCurr(row.drawFixed)}</span></div>
+            <div class="text-[10px] text-slate-300">Cash Account Draw: <span class="text-cyan-200 font-mono">${fmtCurr(row.drawCash)}</span></div>
+            <div class="text-[10px] text-slate-300">Roth IRA (Tax-Free Cash): <span class="text-emerald-300 font-mono">${fmtCurr(row.drawRoth)}</span></div>
+            <div class="text-[10px] text-white mt-0.5 border-t border-slate-700/70 pt-0.5 font-semibold">Total: <span class="font-mono">${fmtCurr(brokerCashTotal)}</span></div>
+          </div>
+          <span>${fmtCurr(brokerCashTotal)}</span>
+        </div>
+      `
+      : '<span class="text-slate-600">$0</span>';
+
+    const travelAmt = row.annualTravelExpense || 0;
+    const livingPlusTravel = (row.annualLivingExpense || 0) + travelAmt;
+    const livingExpHtml = `
+      <div class="rmd-tooltip-wrapper cursor-help">
+        <div class="rmd-tooltip-popup font-sans">
+          <div class="font-bold text-rose-300 text-[11px] mb-1">Living &amp; Travel Expenses</div>
+          <div class="text-[10px] text-slate-300">Base Living Exp: <span class="text-rose-200 font-mono">${fmtCurr(row.annualLivingExpense)}</span></div>
+          <div class="text-[10px] ${travelAmt > 0 ? 'text-amber-300' : 'text-slate-400'}">✈ Annual Travel: <span class="font-mono">${travelAmt > 0 ? '+' + fmtCurr(travelAmt) : '$0'}</span></div>
+          <div class="text-[10px] text-white mt-0.5 border-t border-slate-700/70 pt-0.5 font-semibold">Combined: <span class="font-mono">${fmtCurr(livingPlusTravel)}</span></div>
+        </div>
+        ${travelAmt > 0 ? '<span class="mr-1 text-[9px] text-amber-300">✈</span>' : ''}
+        <span>${fmtCurr(livingPlusTravel)}</span>
+      </div>
+    `;
+
+    const yrCellHtml = row.isPreRetirement
+      ? `<span class="inline-flex items-center gap-1"><span class="px-1 py-0.2 text-[8px] rounded bg-sky-950/90 text-sky-300 border border-sky-500/40 font-bold">PRE</span><span>Yr ${row.yearIndex}</span></span>`
+      : `Yr ${row.yearIndex}`;
+
     tr.innerHTML = `
-      <td class="px-1.5 py-1.5 text-center text-slate-400 whitespace-nowrap">Yr ${row.yearIndex}</td>
+      <td class="px-1.5 py-1.5 text-center text-slate-400 whitespace-nowrap">${yrCellHtml}</td>
       <td class="px-1.5 py-1.5 text-center text-sky-400 font-bold whitespace-nowrap">${row.age}</td>
       <td class="px-2 py-1.5 text-right text-slate-200 whitespace-nowrap">${fmtCurr(row.startBalance)}</td>
-      <td class="px-2 py-1.5 text-right text-rose-300 whitespace-nowrap">${fmtCurr(row.annualLivingExpense)}</td>
+      <td class="px-2 py-1.5 text-right text-rose-300 whitespace-nowrap">${livingExpHtml}</td>
       <td class="px-1.5 py-1.5 text-right text-rose-400/90 whitespace-nowrap text-[10px]">${medicareHtml}</td>
       <td class="px-1.5 py-1.5 text-right text-emerald-400 whitespace-nowrap font-medium">${fmtCurr(row.socialSecurityGross)}</td>
       <td class="px-1.5 py-1.5 text-right text-teal-300 whitespace-nowrap">${workOtherHtml}</td>
       <td class="px-2 py-1.5 text-right text-amber-300 whitespace-nowrap">${k401Html}</td>
       <td class="px-2 py-1.5 text-right text-purple-300 whitespace-nowrap">${row.rothConversion > 0 ? fmtCurr(row.rothConversion) : '<span class="text-slate-600">$0</span>'}</td>
-      <td class="px-2 py-1.5 text-right text-indigo-300 whitespace-nowrap">${fmtCurr(row.drawEquity + row.drawFixed + row.drawCash)}</td>
-      <td class="px-1.5 py-1.5 text-right text-orange-300 whitespace-nowrap font-mono">${fmtCurr(row.taxableIncome)}</td>
-      <td class="px-1.5 py-1.5 text-right text-orange-400 whitespace-nowrap">${fmtCurr(row.totalTaxes)}</td>
+      <td class="px-2 py-1.5 text-right text-indigo-300 whitespace-nowrap">${brokerCashHtml}</td>
+      <td class="px-1.5 py-1.5 text-right text-orange-300 whitespace-nowrap font-mono">
+        <div class="rmd-tooltip-wrapper cursor-help">
+          <div class="rmd-tooltip-popup font-sans">
+            <div class="font-bold text-orange-300 text-[11px] mb-1">Taxable Ordinary Income</div>
+            <div class="text-[10px] text-slate-300">Fixed + Cash Interest: <span class="text-cyan-200 font-mono">${fmtCurr(row.taxableInterest || 0)}</span></div>
+            <div class="text-[10px] text-slate-300">Taxable Social Security: <span class="text-emerald-300 font-mono">${fmtCurr(row.taxableSS || 0)}</span></div>
+            <div class="text-[10px] text-white mt-0.5 border-t border-slate-700/70 pt-0.5 font-semibold">After Std Deduction: <span class="font-mono">${fmtCurr(row.taxableIncome)}</span></div>
+          </div>
+          <span>${fmtCurr(row.taxableIncome)}</span>
+        </div>
+      </td>
+      <td class="px-1.5 py-1.5 text-right text-orange-400 whitespace-nowrap">
+        <div class="rmd-tooltip-wrapper cursor-help">
+          <div class="rmd-tooltip-popup font-sans">
+            <div class="font-bold text-orange-300 text-[11px] mb-1">Tax Breakdown</div>
+            <div class="text-[10px] text-slate-300">Federal Tax: <span class="text-orange-200 font-mono">${fmtCurr(row.fedTax || 0)}</span></div>
+            <div class="text-[10px] text-slate-300">State Tax: <span class="text-orange-200 font-mono">${fmtCurr(row.stateTax || 0)}</span></div>
+            <div class="text-[10px] ${(row.ficaTax || 0) > 0 ? 'text-sky-300' : 'text-slate-400'}">FICA (SS+Med): <span class="font-mono">${fmtCurr(row.ficaTax || 0)}</span></div>
+            <div class="text-[9px] text-slate-400 mt-0.5">${(row.ficaTax || 0) > 0 ? 'Withheld on earned wages while working' : '$0 FICA on retirement income'}</div>
+            <div class="text-[10px] text-white mt-0.5 border-t border-slate-700/70 pt-0.5 font-semibold">Total Tax: <span class="font-mono">${fmtCurr(row.totalTaxes)}</span></div>
+          </div>
+          <span>${fmtCurr(row.totalTaxes)}</span>
+        </div>
+      </td>
       <td class="px-2 py-1.5 text-right text-rose-300 font-semibold whitespace-nowrap">
         <div class="rmd-tooltip-wrapper cursor-help">
           <div class="rmd-tooltip-popup font-sans">
             <div class="font-bold text-rose-300 text-[11px] mb-1">Total Annual Outflow</div>
-            <div class="text-[10px] text-slate-300">Living Exp: <span class="text-rose-200 font-mono">${fmtCurr(row.annualLivingExpense)}</span></div>
-            <div class="text-[10px] text-slate-300">Medicare/IRMAA: <span class="text-rose-200 font-mono">${fmtCurr(row.totalMedicare)}</span></div>
+            <div class="text-[10px] text-slate-300">Base Living Exp: <span class="text-rose-200 font-mono">${fmtCurr(row.annualLivingExpense)}</span></div>
+            <div class="text-[10px] ${travelAmt > 0 ? 'text-amber-300' : 'text-slate-400'}">✈ Annual Travel: <span class="font-mono">${fmtCurr(travelAmt)}</span></div>
+            <div class="text-[10px] text-slate-300">Health / Med: <span class="text-rose-200 font-mono">${fmtCurr(row.totalMedicare)}</span></div>
             <div class="text-[10px] text-slate-300">Taxes (Fed+State): <span class="text-orange-300 font-mono">${fmtCurr(row.totalTaxes)}</span></div>
             <div class="text-[10px] text-white mt-0.5 border-t border-slate-700/70 pt-0.5 font-semibold">Total: <span class="font-mono">${fmtCurr(totalSpendingRow)}</span></div>
           </div>
@@ -1424,26 +1639,30 @@ function exportLedgerToCsv() {
   if (!currentResult || !currentResult.ledger) return;
 
   const headers = [
-    'Year', 'Age', '401k Eligible', 'Starting Balance', 'Living Expense Base',
+    'Year', 'Age', '401k Eligible', 'Starting Balance', 'Living Expense Base', 'Annual Travel Expense',
     'Medicare Part A', 'Medicare Part B', 'Medicare Part C', 'Medicare Part D',
-    'Medigap', 'IRMAA Surcharge', 'IRMAA Tier', 'Total Annual Need', 'Primary SS', 'Spouse SS', 'Total Social Security Received', 'Employment Income', 'Other Investment/Rental Income', '401k Draw',
+    'Medigap', 'ACA Silver Net (<65)', 'ACA Subsidy Saved', 'IRMAA Surcharge', 'IRMAA Tier', 'Total Annual Need', 'Primary SS', 'Spouse SS', 'Total Social Security Received', 'Employment Income', 'Other Investment/Rental Income', '401k Draw',
     'Mandatory RMD', 'Planned 401k Draw', 'RMD Elevated', 'Roth Conversion',
-    'Brokerage/Cash Draw', 'Taxable Income', 'Taxes Paid', 'Excess Savings (Annual)', 'Excess Savings (Monthly)',
+    'Brokerage/Cash Draw', 'Taxable Interest (Fixed+Cash)', 'Taxable Income', 'Taxes Paid', 'Excess Savings (Annual)', 'Excess Savings (Monthly)',
     'Growth Earned', 'Ending Total Balance', 'Ending 401k', 'Ending Roth', 'Ending Equity',
     'Ending Fixed Income', 'Total Expense (Living+Medicare+Tax)', 'Ending Cash Account', 'Cash Gains Earned', 'Available Cash Minus Spending', 'Cash Shortfall Alert', 'Cash Negative Alert', 'Cash Deficit'
   ];
 
-  const rows = currentResult.ledger.map(r => [
+  const allExportRows = [...(currentResult.preRetirementLedger || []), ...currentResult.ledger];
+  const rows = allExportRows.map(r => [
     r.yearIndex,
     r.age,
     r.is401kEligible ? 'Yes' : 'No',
     r.startBalance,
     r.annualLivingExpense,
+    r.annualTravelExpense || 0,
     r.medicarePartA,
     r.medicarePartB,
     r.medicarePartC,
     r.medicarePartD,
     r.medigap,
+    r.acaCost || 0,
+    r.acaSubsidy || 0,
     r.irmaaSurcharge || 0,
     r.isIrmaaTriggered ? `Tier ${r.irmaaTier}` : 'None',
     r.totalAnnualNeed,
@@ -1458,6 +1677,7 @@ function exportLedgerToCsv() {
     r.isRmdElevated ? 'Yes' : 'No',
     r.rothConversion || 0,
     (r.drawEquity + r.drawFixed + r.drawCash),
+    r.taxableInterest || 0,
     r.taxableIncome,
     r.totalTaxes,
     r.excessSavingsAnnual,

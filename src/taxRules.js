@@ -300,7 +300,8 @@
     const draw401k = Math.max(0, params.draw401k || 0);
     const otherInvestmentIncome = Math.max(0, params.otherInvestmentIncome || 0);
     const employmentIncome = Math.max(0, params.employmentIncome || 0);
-    const extraOrdinaryIncome = otherInvestmentIncome + employmentIncome;
+    const taxableInterest = Math.max(0, params.taxableInterest || 0);
+    const extraOrdinaryIncome = otherInvestmentIncome + employmentIncome + taxableInterest;
     const drawEquity = Math.max(0, params.drawEquity || 0);
     const embeddedCapitalGain = drawEquity * 0.5;
     const customRateRaw = params.customStateRate !== undefined ? params.customStateRate : (params.stateTaxRate || 0);
@@ -444,6 +445,7 @@
     const rothConversion = Math.max(0, params.rothConversion || 0);
     const otherInvestmentIncome = Math.max(0, params.otherInvestmentIncome || 0);
     const employmentIncome = Math.max(0, params.employmentIncome || 0);
+    const taxableInterest = Math.max(0, params.taxableInterest || 0);
     const ssGross = Math.max(0, params.ssGross || 0);
     const drawEquity = Math.max(0, params.drawEquity || 0);
     const filingStatus = params.filingStatus || 'mfj';
@@ -456,20 +458,27 @@
 
     // 2. Taxable portion of Social Security (Federal IRC § 86)
     const totalTaxable401k = draw401k + rothConversion;
-    const otherTaxableIncome = totalTaxable401k + otherInvestmentIncome + employmentIncome + embeddedCapitalGain;
+    const otherTaxableIncome = totalTaxable401k + otherInvestmentIncome + employmentIncome + taxableInterest + embeddedCapitalGain;
     const taxableSS = calculateTaxableSocialSecurity(ssGross, otherTaxableIncome, filingStatus, taxYear);
 
     // 3. Gross Ordinary Income and Standard Deduction
-    const grossOrdinaryIncome = totalTaxable401k + otherInvestmentIncome + employmentIncome + taxableSS;
+    const grossOrdinaryIncome = totalTaxable401k + otherInvestmentIncome + employmentIncome + taxableInterest + taxableSS;
     const stdDeduction = getStandardDeduction(filingStatus, age, spouseAge, taxYear);
     const taxableOrdinaryIncome = Math.max(0, grossOrdinaryIncome - stdDeduction);
 
     // 4. Federal Ordinary Income Tax (Progressive Brackets)
     const fedOrdinaryTax = calculateFederalBracketTax(taxableOrdinaryIncome, filingStatus, taxYear);
 
-    // 5. Federal Capital Gains Tax (Stacked on ordinary income)
+    // 5. Federal Capital Gains Tax (Stacked on ordinary income) & FICA on earned wages
     const fedCapGainsTax = calculateCapitalGainsTax(embeddedCapitalGain, taxableOrdinaryIncome, filingStatus, taxYear);
-    const ficaTax = employmentIncome * 0.0765; // 6.2% Social Security + 1.45% Medicare on earned income
+    const grossWagesForFica = Math.max(employmentIncome, params.grossEmploymentWages || 0);
+    const ssWageCap = 176100; // 2026 projected OASDI Social Security wage base
+    const addlMedicareThreshold = filingStatus === 'single' ? 200000 : 250000;
+    const ficaTax = grossWagesForFica > 0
+      ? (Math.min(grossWagesForFica, ssWageCap) * 0.062)
+        + (grossWagesForFica * 0.0145)
+        + (Math.max(0, grossWagesForFica - addlMedicareThreshold) * 0.009)
+      : 0;
     const totalFederalTax = fedOrdinaryTax + fedCapGainsTax + ficaTax;
 
     // 6. State Income Tax (Computed via State-Specific Rules, e.g. NJ)
@@ -480,6 +489,7 @@
       draw401k: totalTaxable401k,
       otherInvestmentIncome,
       employmentIncome,
+      taxableInterest,
       ssGross,
       drawEquity,
       customStateRate: params.customStateRate !== undefined ? params.customStateRate : params.stateTaxRate
@@ -493,7 +503,7 @@
     // 8. Total Combined Tax (Taxes + FICA)
     const totalTax = totalFederalTax + stateTax;
 
-    const totalCashInflows = draw401k + otherInvestmentIncome + employmentIncome + ssGross + drawEquity;
+    const totalCashInflows = draw401k + otherInvestmentIncome + employmentIncome + taxableInterest + ssGross + drawEquity;
     const effectiveTaxRate = totalCashInflows > 0 ? (totalTax / totalCashInflows) : 0;
 
     return {
@@ -501,6 +511,7 @@
       rothConversion,
       otherInvestmentIncome,
       employmentIncome,
+      taxableInterest,
       ficaTax,
       totalTaxable401k,
       ssGross,
@@ -586,6 +597,101 @@
       monthlyPerPerson,
       annualTotalSurcharge: annualTotal,
       tier0Threshold: tiers[0].max
+    };
+  }
+
+  /**
+   * Calculate ACA (Obamacare) Silver Plan Premium Tax Credit (Subsidy) based on MAGI & FPL.
+   *
+   * 2026 Federal Poverty Level (FPL) base:
+   * - Single (1 person): $15,650
+   * - MFJ (2 persons):   $21,150
+   *
+   * Rules modeled:
+   * - < 138% FPL: Medicaid eligible ($0 out-of-pocket in Medicaid expansion states like NJ)
+   * - 138% - 400% FPL: Out-of-pocket capped at 0% - 8.5% of MAGI; government pays remainder
+   * - > 400% FPL: 400% FPL subsidy cliff ($0 subsidy; full unsubsidized Silver premium)
+   *
+   * @param {Object} params
+   * @returns {Object} Net ACA cost, subsidy saved, FPL %, and status flags
+   */
+  function calculateAcaSubsidy(params = {}) {
+    const grossAcaPremium = Math.max(0, params.grossAcaPremium || 0);
+    if (grossAcaPremium <= 0) {
+      return {
+        grossAcaPremium: 0,
+        subsidyAmount: 0,
+        netAcaCost: 0,
+        fplThreshold: 0,
+        fplPct: 0,
+        applicablePct: 0,
+        isMedicaidEligible: false,
+        isAcaCliffTriggered: false
+      };
+    }
+
+    const magi = Math.max(0, params.magi || 0);
+    const filingStatus = params.filingStatus || 'mfj';
+    const inflationFactor = Math.max(1.0, params.inflationFactor || 1.0);
+    const baseFpl = filingStatus === 'single' ? 15650 : 21150;
+    const fplThreshold = baseFpl * inflationFactor;
+    const fplPct = fplThreshold > 0 ? (magi / fplThreshold) * 100 : 0;
+
+    // Below 138% FPL: Medicaid eligible in expansion states (e.g. NJ FamilyCare)
+    if (fplPct < 138) {
+      return {
+        grossAcaPremium,
+        subsidyAmount: grossAcaPremium,
+        netAcaCost: 0,
+        fplThreshold,
+        fplPct,
+        applicablePct: 0,
+        isMedicaidEligible: true,
+        isAcaCliffTriggered: false
+      };
+    }
+
+    // Above 400% FPL: Subsidy cliff ($0 Premium Tax Credit)
+    if (fplPct > 400) {
+      return {
+        grossAcaPremium,
+        subsidyAmount: 0,
+        netAcaCost: grossAcaPremium,
+        fplThreshold,
+        fplPct,
+        applicablePct: 1,
+        isMedicaidEligible: false,
+        isAcaCliffTriggered: true
+      };
+    }
+
+    // 138% - 400% FPL: Piecewise linear applicable percentage of MAGI (0% -> 8.5%)
+    let applicablePct = 0.085;
+    if (fplPct <= 150) {
+      applicablePct = 0.02 * ((fplPct - 138) / (150 - 138));
+    } else if (fplPct <= 200) {
+      applicablePct = 0.02 + 0.02 * ((fplPct - 150) / 50);
+    } else if (fplPct <= 250) {
+      applicablePct = 0.04 + 0.02 * ((fplPct - 200) / 50);
+    } else if (fplPct <= 300) {
+      applicablePct = 0.06 + 0.02 * ((fplPct - 250) / 50);
+    } else {
+      applicablePct = 0.08 + 0.005 * ((fplPct - 300) / 100);
+    }
+
+    const maxAnnualContribution = magi * applicablePct;
+    const netAcaCost = Math.min(grossAcaPremium, Math.max(0, maxAnnualContribution));
+    const subsidyAmount = Math.max(0, grossAcaPremium - netAcaCost);
+
+    return {
+      grossAcaPremium,
+      subsidyAmount,
+      netAcaCost,
+      fplThreshold,
+      fplPct,
+      applicablePct,
+      isMedicaidEligible: false,
+      isAcaCliffTriggered: false
     };
   }
 
@@ -677,6 +783,7 @@
     calculateCapitalGainsTax,
     calculateStateTax,
     calculateIrmaaSurcharge,
+    calculateAcaSubsidy,
     getRMDDivisor,
     getRothConversionCeiling,
     calculateYearlyTaxes,

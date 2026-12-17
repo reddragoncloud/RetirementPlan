@@ -130,6 +130,14 @@
 
     let growthPre = toNum(inputs.growthRatePreRetire, 0.07);
     if (growthPre > 1) growthPre /= 100;
+    let fixedReturn = inputs.growthRateFixedIncome !== undefined
+      ? toNum(inputs.growthRateFixedIncome, Math.max(0.03, growthPre * 0.6))
+      : Math.max(0.03, growthPre * 0.6);
+    if (fixedReturn > 1) fixedReturn /= 100;
+    let cashReturn = inputs.growthRateCash !== undefined
+      ? toNum(inputs.growthRateCash, Math.min(growthPre, 0.02))
+      : Math.min(growthPre, 0.02);
+    if (cashReturn > 1) cashReturn /= 100;
     const annualContribution401k = toNum(inputs.annualContribution401k, 0);
     const annualContributionRoth = toNum(inputs.annualContributionRoth, 0);
     const annualContributionEquity = toNum(inputs.annualContributionEquity, 0);
@@ -141,8 +149,13 @@
     let empGrowth = toNum(inputs.employmentGrowthRate, 0.03);
     if (empGrowth > 1) empGrowth /= 100;
     const empEndAge = Math.round(toNum(inputs.employmentEndAge, retireAge));
-    let empTaxRate = toNum(inputs.employmentTaxRate, 0.25);
+    // 0 = Auto-calculate exact Federal + State + FICA taxes via TaxRules; > 0 = custom flat rate override
+    let empTaxRate = toNum(inputs.employmentTaxRate, 0);
     if (empTaxRate > 1) empTaxRate /= 100;
+    const residenceState = inputs.residenceState || inputs.state || 'NJ';
+    let customStateRate = toNum(inputs.customStateRate !== undefined ? inputs.customStateRate : (inputs.stateTaxRate || 0.0), 0.0);
+    const taxFilingStatus = inputs.taxFilingStatus || 'mfj';
+    const spouseAgeBase = toNum(inputs.spouseAge !== undefined ? inputs.spouseAge : currentAge, currentAge);
     const preRetireAnnualExpBase = Math.max(0, toNum(inputs.monthlyExpense, 0)) * 12;
     let preRetireExpInflation = toNum(
       inputs.expenseInflationRate !== undefined
@@ -157,7 +170,7 @@
     let otherInvGrowth = toNum(inputs.otherInvestmentGrowthRate, 0.025);
     if (otherInvGrowth > 1) otherInvGrowth /= 100;
     const otherInvStartAge = Math.round(toNum(inputs.otherInvestmentStartAge, retireAge));
-    const otherInvEndAge = Math.round(toNum(inputs.otherInvestmentEndAge, 100));
+    const otherInvEndAge = Math.max(otherInvStartAge, Math.round(toNum(inputs.otherInvestmentEndAge, 100)));
 
     let k401 = toNum(inputs.current401k, 0);
     let roth = toNum(inputs.currentRothIra, 0);
@@ -166,6 +179,7 @@
     let cash = Math.max(0, toNum(inputs.currentCash, 0));
 
     const trajectory = [];
+    const preRetirementLedger = [];
 
     for (let yr = 0; yr <= yearsToRetire; yr++) {
       const age = currentAge + yr;
@@ -184,29 +198,186 @@
       });
 
       if (yr < yearsToRetire) {
-        const cashReturn = Math.min(growthPre, 0.02);
-        const fixedReturn = Math.max(0.03, growthPre * 0.6);
-
+        const startTotalYr = total;
+        const startCashYr = cash;
+        const startLiquidYr = cash + fixedIncome + equity + roth;
         let preRetireOtherInvCash = 0;
         if (otherInvMonthly > 0 && age >= otherInvStartAge && age <= otherInvEndAge) {
           preRetireOtherInvCash = (otherInvMonthly * 12) * Math.pow(1 + otherInvGrowth, yr);
         }
 
-        let preRetireEmpNetSurplus = 0;
+        let preRetireCashNetFlow = 0;
+        let grossSalary = 0;
+        let livingExpYr = 0;
+        let preRetireTax = 0;
+        let preRetireFedTax = 0;
+        let preRetireStateTax = 0;
+        let preRetireFicaTax = 0;
+        let preRetireTaxableIncome = 0;
+        const preRetireInterest = (Math.max(0, fixedIncome) * fixedReturn) + (Math.max(0, cash) * cashReturn);
         const active401kContrib = (age < empEndAge) ? annualContribution401k : 0;
-        if (empIncomeAnnual > 0 && age < empEndAge) {
-          const grossSalary = empIncomeAnnual * Math.pow(1 + empGrowth, yr);
+        const isWorkingYr = empIncomeAnnual > 0 && age < empEndAge;
+        const isStoppedWorkBeforeRetire = empIncomeAnnual > 0 && age >= empEndAge;
+
+        if (isWorkingYr || isStoppedWorkBeforeRetire || preRetireOtherInvCash > 0) {
+          grossSalary = isWorkingYr ? empIncomeAnnual * Math.pow(1 + empGrowth, yr) : 0;
           const taxableSalary = Math.max(0, grossSalary - active401kContrib);
-          const netSalary = taxableSalary * (1 - empTaxRate);
-          const livingExpYr = preRetireAnnualExpBase * Math.pow(1 + preRetireExpInflation, yr);
-          preRetireEmpNetSurplus = netSalary - livingExpYr;
+          livingExpYr = (isWorkingYr || isStoppedWorkBeforeRetire)
+            ? preRetireAnnualExpBase * Math.pow(1 + preRetireExpInflation, yr)
+            : 0;
+
+          if (empTaxRate > 0) {
+            preRetireTaxableIncome = taxableSalary + preRetireOtherInvCash + preRetireInterest;
+            preRetireTax = preRetireTaxableIncome * empTaxRate;
+          } else if (TaxRulesModule && typeof TaxRulesModule.calculateYearlyTaxes === 'function') {
+            const preTaxObj = TaxRulesModule.calculateYearlyTaxes({
+              draw401k: 0,
+              rothConversion: 0,
+              otherInvestmentIncome: preRetireOtherInvCash,
+              employmentIncome: taxableSalary,
+              grossEmploymentWages: grossSalary,
+              taxableInterest: preRetireInterest,
+              ssGross: 0,
+              drawEquity: 0,
+              residenceState,
+              customStateRate,
+              filingStatus: taxFilingStatus,
+              age,
+              spouseAge: spouseAgeBase + yr
+            });
+            preRetireTax = preTaxObj.totalTax || 0;
+            preRetireFedTax = (preTaxObj.fedOrdinaryTax || 0) + (preTaxObj.fedCapGainsTax || 0);
+            preRetireStateTax = preTaxObj.stateTax || 0;
+            preRetireFicaTax = preTaxObj.ficaTax || 0;
+            preRetireTaxableIncome = preTaxObj.taxableOrdinaryIncome || 0;
+          } else {
+            preRetireTaxableIncome = taxableSalary + preRetireOtherInvCash + preRetireInterest;
+            preRetireTax = preRetireTaxableIncome * 0.25;
+          }
+
+          preRetireCashNetFlow = (taxableSalary + preRetireOtherInvCash) - preRetireTax - livingExpYr;
         }
 
-        k401 = k401 * (1 + growthPre) + active401kContrib;
-        roth = roth * (1 + growthPre) + annualContributionRoth;
-        equity = equity * (1 + growthPre) + annualContributionEquity;
-        fixedIncome = fixedIncome * (1 + fixedReturn) + annualContributionFixed;
-        cash = Math.max(0, cash * (1 + cashReturn) + annualContributionCash + preRetireOtherInvCash + preRetireEmpNetSurplus);
+        const growthK401Yr = k401 * growthPre;
+        const growthRothYr = roth * growthPre;
+        const growthEquityYr = equity * growthPre;
+        const growthFixedYr = fixedIncome * fixedReturn;
+        const growthCashYr = cash * cashReturn;
+
+        k401 = k401 + growthK401Yr + active401kContrib;
+        roth = roth + growthRothYr + annualContributionRoth;
+        equity = equity + growthEquityYr + annualContributionEquity;
+        fixedIncome = fixedIncome + growthFixedYr + annualContributionFixed;
+
+        let drawFixedYr = 0;
+        let drawEquityYr = 0;
+        let drawRothYr = 0;
+        let nextCash = cash + growthCashYr + annualContributionCash + preRetireCashNetFlow;
+        // If stopping work before retireAge causes Cash to go negative, pull from liquid accounts (Fixed -> Equity -> Roth)
+        if (nextCash < 0) {
+          let gap = -nextCash;
+          if (gap > 0 && fixedIncome > 0) {
+            const d = Math.min(fixedIncome, gap);
+            fixedIncome -= d;
+            drawFixedYr = d;
+            gap -= d;
+          }
+          if (gap > 0 && equity > 0) {
+            const d = Math.min(equity, gap);
+            equity -= d;
+            drawEquityYr = d;
+            gap -= d;
+          }
+          if (gap > 0 && roth > 0) {
+            const d = Math.min(roth, gap);
+            roth -= d;
+            drawRothYr = d;
+            gap -= d;
+          }
+          nextCash = 0;
+        }
+        const drawCashYr = preRetireCashNetFlow < 0 ? Math.min(startCashYr, Math.abs(preRetireCashNetFlow)) : 0;
+        cash = nextCash;
+
+        const endTotalYr = k401 + roth + equity + fixedIncome + cash;
+        const surplusAnnualYr = Math.max(0, preRetireCashNetFlow);
+
+        preRetirementLedger.push({
+          isPreRetirement: true,
+          yearIndex: yr - yearsToRetire,
+          age,
+          is401kEligible: false,
+          startBalance: Math.round(startTotalYr),
+          startCash: Math.round(startCashYr),
+          startLiquidAssets: Math.round(startLiquidYr),
+          annualLivingExpense: Math.round(livingExpYr),
+          annualTravelExpense: 0,
+          medicarePartA: 0,
+          medicarePartB: 0,
+          medicarePartC: 0,
+          medicarePartD: 0,
+          medigap: 0,
+          acaGrossCost: 0,
+          acaSubsidy: 0,
+          acaCost: 0,
+          acaFplPct: 0,
+          isMedicaidEligible: false,
+          isAcaCliffTriggered: false,
+          acaCoveredCount: 0,
+          medicareCoveredCount: 0,
+          medicareOnlyTotal: 0,
+          irmaaSurcharge: 0,
+          irmaaTier: 0,
+          isIrmaaTriggered: false,
+          totalMedicare: 0,
+          totalAnnualNeed: Math.round(livingExpYr),
+          primarySS: 0,
+          spouseSS: 0,
+          socialSecurityGross: 0,
+          employmentIncome: Math.round(grossSalary),
+          otherInvestmentIncome: Math.round(preRetireOtherInvCash),
+          contribution401k: Math.round(active401kContrib),
+          draw401k: 0,
+          plannedDraw401k: 0,
+          rmdRequired: 0,
+          isRmdElevated: false,
+          rothConversion: 0,
+          drawRoth: Math.round(drawRothYr),
+          drawEquity: Math.round(drawEquityYr),
+          drawFixed: Math.round(drawFixedYr),
+          drawCash: Math.round(drawCashYr),
+          totalDrawsGross: Math.round(drawRothYr + drawEquityYr + drawFixedYr + drawCashYr),
+          taxableSS: 0,
+          taxableInterest: Math.round(preRetireInterest),
+          taxableIncome: Math.round(preRetireTaxableIncome),
+          fedTax: Math.round(preRetireFedTax),
+          stateTax: Math.round(preRetireStateTax),
+          ficaTax: Math.round(preRetireFicaTax),
+          totalTaxes: Math.round(preRetireTax),
+          excessSavingsAnnual: Math.round(surplusAnnualYr),
+          excessSavingsMonthly: Math.round(surplusAnnualYr / 12),
+          cashGainsEarned: Math.round(growthCashYr),
+          cashInflowTotal: Math.round(surplusAnnualYr + growthCashYr),
+          availableCashBeforeDraw: Math.round(startLiquidYr + grossSalary + preRetireOtherInvCash),
+          cashNetBeforeLiquidation: Math.round(startLiquidYr + preRetireCashNetFlow),
+          isCashShortfall: false,
+          cashShortfallAmount: 0,
+          isCashNegative: false,
+          cashDeficit: 0,
+          cashNegativeReason: '',
+          shortfall: 0,
+          growthEarned: Math.round(growthK401Yr + growthRothYr + growthEquityYr + growthFixedYr + growthCashYr),
+          endK401: Math.max(0, Math.round(k401)),
+          endRoth: Math.max(0, Math.round(roth)),
+          endLiquidRoth: Math.max(0, Math.round(roth)),
+          endConvertedRoth: 0,
+          endEquity: Math.max(0, Math.round(equity)),
+          endFixedIncome: Math.max(0, Math.round(fixedIncome)),
+          endCash: Math.max(0, Math.round(cash)),
+          endCashWithRoth: Math.max(0, Math.round(cash + roth)),
+          endLiquidAssets: Math.max(0, Math.round(cash + fixedIncome + equity + roth)),
+          endTotalBalance: Math.max(0, Math.round(endTotalYr))
+        });
       }
     }
 
@@ -216,6 +387,7 @@
       yearsToRetire,
       retireAge,
       trajectory,
+      preRetirementLedger,
       atRetirement: {
         k401: atRetirement.k401,
         roth: atRetirement.roth,
@@ -245,8 +417,14 @@
     // Growth rates & inflation
     let growthPost = toNum(inputs.growthRatePostRetire, 0.05);
     if (growthPost > 1) growthPost /= 100;
-    const growthPostFixed = Math.max(0.025, growthPost * 0.6);
-    const growthPostCash = Math.min(0.015, growthPost * 0.3);
+    let growthPostFixed = inputs.growthRateFixedIncome !== undefined
+      ? toNum(inputs.growthRateFixedIncome, Math.max(0.025, growthPost * 0.6))
+      : Math.max(0.025, growthPost * 0.6);
+    if (growthPostFixed > 1) growthPostFixed /= 100;
+    let growthPostCash = inputs.growthRateCash !== undefined
+      ? toNum(inputs.growthRateCash, Math.min(0.015, growthPost * 0.3))
+      : Math.min(0.015, growthPost * 0.3);
+    if (growthPostCash > 1) growthPostCash /= 100;
     
     let colaRate = toNum(inputs.ssColaRate, 0.025);
     if (colaRate > 1) colaRate /= 100;
@@ -293,18 +471,23 @@
     let otherInvestmentGrowthRate = toNum(inputs.otherInvestmentGrowthRate, 0.025);
     if (otherInvestmentGrowthRate > 1) otherInvestmentGrowthRate /= 100;
     const otherInvestmentStartAge = Math.round(toNum(inputs.otherInvestmentStartAge, retireAge));
-    const otherInvestmentEndAge = Math.round(toNum(inputs.otherInvestmentEndAge, 100));
+    const otherInvestmentEndAge = Math.max(otherInvestmentStartAge, Math.round(toNum(inputs.otherInvestmentEndAge, 100)));
 
-    // Medicare inputs: Part A, Part B, Part C, Part D, and Medigap (scaled for 2 persons if MFJ, 1 person if single)
-    const medicarePartAAnnualBase = toNum(inputs.medicarePartA, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1) * medicarePersons;
-    const medicarePartBAnnualBase = toNum(inputs.medicarePartB, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1) * medicarePersons;
-    const medicarePartCAnnualBase = toNum(inputs.medicarePartC, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1) * medicarePersons;
-    const medicarePartDAnnualBase = toNum(inputs.medicarePartD, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1) * medicarePersons;
-    const medigapAnnualBase = toNum(inputs.medigap, 0) * (inputs.medicareIsMonthly !== false ? 12 : 1) * medicarePersons;
+    // Healthcare inputs: ACA (Obamacare) Silver (< Age 65) & Medicare Parts A-D + Medigap (Age 65+) — per-person base rates
+    const healthMultiplier = inputs.medicareIsMonthly !== false ? 12 : 1;
+    const acaSilverPerPersonAnnualBase = Math.max(0, toNum(inputs.acaSilverMonthly, 0)) * healthMultiplier;
+    const enableAcaSubsidy = Boolean(inputs.enableAcaSubsidy);
+    const medicarePartAPerPersonBase = toNum(inputs.medicarePartA, 0) * healthMultiplier;
+    const medicarePartBPerPersonBase = toNum(inputs.medicarePartB, 0) * healthMultiplier;
+    const medicarePartCPerPersonBase = toNum(inputs.medicarePartC, 0) * healthMultiplier;
+    const medicarePartDPerPersonBase = toNum(inputs.medicarePartD, 0) * healthMultiplier;
+    const medigapPerPersonBase = toNum(inputs.medigap, 0) * healthMultiplier;
 
-    // Living expenses
+    // Living & Travel expenses
     const monthlyExpenseBase = toNum(inputs.monthlyExpense, 0);
     const annualLivingExpenseBase = monthlyExpenseBase * 12;
+    const annualTravelExpenseBase = Math.max(0, toNum(inputs.annualTravelExpense, 0));
+    const travelEndAge = Math.round(toNum(inputs.travelEndAge, 100));
 
     // 401(k) withdrawal rate parameter
     let withdrawalRate401k = toNum(inputs.withdrawalRate401k, 0.04);
@@ -323,6 +506,7 @@
     const accumulation = projectAccumulation(inputs);
     let k401 = accumulation.atRetirement.k401;
     let roth = accumulation.atRetirement.roth;
+    let convertedRoth = 0; // Tracks 401(k)->Roth conversions (excluded from Liquid Acct so conversions only reduce Liquid Acct by their tax cost)
     let equity = accumulation.atRetirement.equity;
     let fixedIncome = accumulation.atRetirement.fixedIncome;
     let cash = Math.max(0, accumulation.atRetirement.cash);
@@ -338,6 +522,7 @@
     let totalLifetimeConverted = 0;
     let totalLifetimeExcessSavings = 0;
     let totalLifetimeCashGains = 0;
+    let totalLifetimeAcaSubsidy = 0;
 
     // Cash Account negative balance tracking (never allowed to go negative; alerts if settings cause deficit)
     let firstNegativeCashAge = null;
@@ -364,31 +549,53 @@
       const age = retireAge + yr;
       const yearsFromNow = (retireAge - currentAge) + yr;
       const startCash = cash;
+      const startRoth = roth;
+      const startLiquidRoth = Math.max(0, roth - convertedRoth);
+      const startEquity = equity;
+      const startFixed = fixedIncome;
+      const startLiquidAssets = cash + startLiquidRoth + equity + fixedIncome;
       const startTotal = k401 + roth + equity + fixedIncome + cash;
       const is401kEligible = age >= withdrawalAge401k;
 
       // Expense inflation factor
       const expenseInflationFactor = Math.pow(1 + expenseInflationRate, yearsFromNow);
       const annualLivingExpense = annualLivingExpenseBase * expenseInflationFactor;
+      const annualTravelExpense = (annualTravelExpenseBase > 0 && age <= travelEndAge)
+        ? annualTravelExpenseBase * expenseInflationFactor
+        : 0;
 
-      // Medicare: Part A, Part B, Part C, Part D, Medigap starting at age >= 65
-      let annualMedicare = 0;
+      // Healthcare: ACA (Obamacare) Silver for each person < Age 65; Medicare Parts A-D + Medigap for each person >= Age 65
+      const spouseAgeInYrForHealth = isMfj ? (spouseAge + (retireAge - currentAge) + yr) : null;
+      const primaryOnMedicare = age >= 65 ? 1 : 0;
+      const spouseOnMedicare = (isMfj && spouseAgeInYrForHealth >= 65) ? 1 : 0;
+      const medicareCoveredCount = primaryOnMedicare + spouseOnMedicare;
+      const acaCoveredCount = medicarePersons - medicareCoveredCount;
+
+      let acaCost = 0;
+      let acaGrossCost = 0;
+      if (acaCoveredCount > 0 && acaSilverPerPersonAnnualBase > 0) {
+        acaGrossCost = acaSilverPerPersonAnnualBase * acaCoveredCount * expenseInflationFactor;
+        acaCost = acaGrossCost;
+      }
+
+      let medicareBaseTotal = 0;
       let partA = 0;
       let partB = 0;
       let partC = 0;
       let partD = 0;
       let medigapAmt = 0;
 
-      if (age >= 65) {
-        partA = medicarePartAAnnualBase * expenseInflationFactor;
-        partB = medicarePartBAnnualBase * expenseInflationFactor;
-        partC = medicarePartCAnnualBase * expenseInflationFactor;
-        partD = medicarePartDAnnualBase * expenseInflationFactor;
-        medigapAmt = medigapAnnualBase * expenseInflationFactor;
-        annualMedicare = partA + partB + partC + partD + medigapAmt;
+      if (medicareCoveredCount > 0) {
+        partA = medicarePartAPerPersonBase * medicareCoveredCount * expenseInflationFactor;
+        partB = medicarePartBPerPersonBase * medicareCoveredCount * expenseInflationFactor;
+        partC = medicarePartCPerPersonBase * medicareCoveredCount * expenseInflationFactor;
+        partD = medicarePartDPerPersonBase * medicareCoveredCount * expenseInflationFactor;
+        medigapAmt = medigapPerPersonBase * medicareCoveredCount * expenseInflationFactor;
+        medicareBaseTotal = partA + partB + partC + partD + medigapAmt;
       }
 
-      let totalAnnualNeed = annualLivingExpense + annualMedicare;
+      let annualMedicare = medicareBaseTotal + acaCost;
+      let totalAnnualNeed = annualLivingExpense + annualTravelExpense + annualMedicare;
       totalLifetimeExpenses += totalAnnualNeed;
 
       // Primary Social Security received this year
@@ -635,6 +842,9 @@
         // Unused after-tax RMD flows into the Cash Account during exact cash reconciliation below
       }
 
+      // Taxable interest earned on Fixed Income & Cash Reserve balances this year
+      const taxableInterestIncome = (Math.max(0, fixedIncome) * growthPostFixed) + (Math.max(0, cash) * growthPostCash);
+
       // Systemic Roth Conversion Optimization
       if (rothConversionStrategy !== 'none' && age >= rothConversionStartAge && age <= rothConversionEndAge && k401 > 0) {
         if (TaxRulesModule && typeof TaxRulesModule.getRothConversionCeiling === 'function') {
@@ -648,8 +858,8 @@
           });
 
           const embeddedCapGain = drawEquity * 0.5;
-          const initialTaxableSS = calculateTaxableSocialSecurity(socialSecurityIncome, draw401k + otherInvestmentIncome + employmentIncome + embeddedCapGain, taxFilingStatus);
-          const currentOrdinaryIncome = draw401k + otherInvestmentIncome + employmentIncome + initialTaxableSS + embeddedCapGain;
+          const initialTaxableSS = calculateTaxableSocialSecurity(socialSecurityIncome, draw401k + otherInvestmentIncome + employmentIncome + taxableInterestIncome + embeddedCapGain, taxFilingStatus);
+          const currentOrdinaryIncome = draw401k + otherInvestmentIncome + employmentIncome + taxableInterestIncome + initialTaxableSS + embeddedCapGain;
 
           if (ceiling > currentOrdinaryIncome) {
             const conversionRoom = ceiling - currentOrdinaryIncome;
@@ -660,6 +870,7 @@
             rothConversion = Math.min(k401, Math.max(0, desiredConversion));
             k401 -= rothConversion;
             roth += rothConversion;
+            convertedRoth += rothConversion;
           }
         }
       }
@@ -670,6 +881,7 @@
             rothConversion,
             otherInvestmentIncome,
             employmentIncome,
+            taxableInterest: taxableInterestIncome,
             ssGross: socialSecurityIncome,
             drawEquity,
             residenceState,
@@ -679,10 +891,10 @@
             spouseAge: age
           })
         : {
-            totalTax: ((draw401k + rothConversion + otherInvestmentIncome + employmentIncome) * 0.12) + (employmentIncome * 0.0765) + (calculateTaxableSocialSecurity(socialSecurityIncome, draw401k + rothConversion + otherInvestmentIncome + employmentIncome, taxFilingStatus) * 0.12) + (drawEquity * 0.5 * 0.15) + ((draw401k + rothConversion + otherInvestmentIncome + employmentIncome + drawEquity * 0.5) * customStateRate),
-            fedOrdinaryTax: ((draw401k + rothConversion + otherInvestmentIncome + employmentIncome) * 0.12),
+            totalTax: ((draw401k + rothConversion + otherInvestmentIncome + employmentIncome + taxableInterestIncome) * 0.12) + (employmentIncome * 0.0765) + (calculateTaxableSocialSecurity(socialSecurityIncome, draw401k + rothConversion + otherInvestmentIncome + employmentIncome + taxableInterestIncome, taxFilingStatus) * 0.12) + (drawEquity * 0.5 * 0.15) + ((draw401k + rothConversion + otherInvestmentIncome + employmentIncome + taxableInterestIncome + drawEquity * 0.5) * customStateRate),
+            fedOrdinaryTax: ((draw401k + rothConversion + otherInvestmentIncome + employmentIncome + taxableInterestIncome) * 0.12),
             fedCapGainsTax: (drawEquity * 0.5 * 0.15),
-            stateTax: (draw401k + rothConversion + otherInvestmentIncome + employmentIncome + drawEquity * 0.5) * customStateRate
+            stateTax: (draw401k + rothConversion + otherInvestmentIncome + employmentIncome + taxableInterestIncome + drawEquity * 0.5) * customStateRate
           };
 
       let totalYearTaxes = yearTaxObj.totalTax;
@@ -704,6 +916,37 @@
         totalLifetimeExpenses += irmaaSurcharge;
       }
 
+      // Dynamic ACA (Obamacare) Silver Subsidy (Premium Tax Credit based on year's MAGI)
+      let acaSubsidy = 0;
+      let acaFplPct = 0;
+      let isMedicaidEligible = false;
+      let isAcaCliffTriggered = false;
+
+      if (enableAcaSubsidy && acaCoveredCount > 0 && acaGrossCost > 0 && TaxRulesModule && typeof TaxRulesModule.calculateAcaSubsidy === 'function') {
+        const acaMagi = (yearTaxObj && yearTaxObj.magi !== undefined)
+          ? yearTaxObj.magi
+          : (draw401k + rothConversion + otherInvestmentIncome + employmentIncome + socialSecurityIncome + drawEquity * 0.5);
+        const subInfo = TaxRulesModule.calculateAcaSubsidy({
+          magi: acaMagi,
+          grossAcaPremium: acaGrossCost,
+          filingStatus: taxFilingStatus,
+          inflationFactor: expenseInflationFactor,
+          acaCoveredCount
+        });
+        acaSubsidy = subInfo.subsidyAmount;
+        acaCost = subInfo.netAcaCost;
+        acaFplPct = subInfo.fplPct;
+        isMedicaidEligible = subInfo.isMedicaidEligible;
+        isAcaCliffTriggered = subInfo.isAcaCliffTriggered;
+
+        if (acaSubsidy > 0) {
+          annualMedicare = Math.max(0, annualMedicare - acaSubsidy);
+          totalAnnualNeed = Math.max(0, totalAnnualNeed - acaSubsidy);
+          totalLifetimeExpenses = Math.max(0, totalLifetimeExpenses - acaSubsidy);
+          totalLifetimeAcaSubsidy += acaSubsidy;
+        }
+      }
+
       // =========================================================================
       // EXACT CASH ACCOUNT RECONCILIATION
       // All unused money (surplus income, extra RMD, tax over-withholding) flows
@@ -713,7 +956,8 @@
       // Also track per-row "available cash minus spending" before selling other
       // investments so the user sees an alert on any row where cash runs short.
       // =========================================================================
-      const availableCashBeforeDraw = startCash + socialSecurityIncome + otherInvestmentIncome + employmentIncome + scheduled401kDraw + extraRmdDraw;
+      // Include all non-401(k) liquid assets (Cash + Fixed Income + Equity + Roth IRA) as available liquid pool
+      const availableCashBeforeDraw = startLiquidAssets + socialSecurityIncome + otherInvestmentIncome + employmentIncome + scheduled401kDraw + extraRmdDraw;
       const totalSpendingForCashCheck = totalAnnualNeed + totalYearTaxes;
       const cashNetBeforeLiquidation = availableCashBeforeDraw - totalSpendingForCashCheck;
       const isCashShortfall = cashNetBeforeLiquidation < -0.5;
@@ -841,11 +1085,13 @@
 
       k401 += growthK401;
       roth += growthRoth;
+      convertedRoth = Math.min(roth, convertedRoth * (1 + growthPost));
       equity += growthEquity;
       fixedIncome += growthFixed;
       cash += growthCash;
       totalLifetimeCashGains += growthCash;
 
+      const endLiquidRoth = Math.max(0, roth - convertedRoth);
       const endTotal = k401 + roth + equity + fixedIncome + cash;
 
       if (endTotal <= 0 && depletedAge === null) {
@@ -858,12 +1104,25 @@
         is401kEligible,
         startBalance: Math.round(startTotal),
         startCash: Math.round(startCash),
+        startRoth: Math.round(startRoth),
+        startCashWithRoth: Math.round(startCash + startRoth),
+        startLiquidAssets: Math.round(startLiquidAssets),
         annualLivingExpense: Math.round(annualLivingExpense),
+        annualTravelExpense: Math.round(annualTravelExpense),
         medicarePartA: Math.round(partA),
         medicarePartB: Math.round(partB),
         medicarePartC: Math.round(partC),
         medicarePartD: Math.round(partD),
         medigap: Math.round(medigapAmt),
+        acaGrossCost: Math.round(acaGrossCost),
+        acaSubsidy: Math.round(acaSubsidy),
+        acaCost: Math.round(acaCost),
+        acaFplPct: Math.round(acaFplPct),
+        isMedicaidEligible,
+        isAcaCliffTriggered,
+        acaCoveredCount,
+        medicareCoveredCount,
+        medicareOnlyTotal: Math.round(medicareBaseTotal + irmaaSurcharge),
         irmaaSurcharge: Math.round(irmaaSurcharge),
         irmaaTier,
         isIrmaaTriggered,
@@ -886,7 +1145,11 @@
         drawCash: Math.round(drawCash),
         totalDrawsGross: Math.round(totalYearDrawsGross),
         taxableSS: Math.round(yearTaxObj.taxableSS || 0),
+        taxableInterest: Math.round(taxableInterestIncome),
         taxableIncome: Math.round(yearTaxObj.taxableOrdinaryIncome || 0),
+        fedTax: Math.round((yearTaxObj.fedOrdinaryTax || 0) + (yearTaxObj.fedCapGainsTax || 0)),
+        stateTax: Math.round(yearTaxObj.stateTax || 0),
+        ficaTax: Math.round(yearTaxObj.ficaTax || 0),
         totalTaxes: Math.round(totalYearTaxes),
         excessSavingsAnnual: Math.round(excessSavings),
         excessSavingsMonthly: Math.round(excessSavings / 12),
@@ -903,9 +1166,13 @@
         growthEarned: Math.round(growthK401 + growthRoth + growthEquity + growthFixed + growthCash),
         endK401: Math.max(0, Math.round(k401)),
         endRoth: Math.max(0, Math.round(roth)),
+        endLiquidRoth: Math.max(0, Math.round(endLiquidRoth)),
+        endConvertedRoth: Math.max(0, Math.round(convertedRoth)),
         endEquity: Math.max(0, Math.round(equity)),
         endFixedIncome: Math.max(0, Math.round(fixedIncome)),
         endCash: Math.max(0, Math.round(cash)),
+        endCashWithRoth: Math.max(0, Math.round(cash + endLiquidRoth)),
+        endLiquidAssets: Math.max(0, Math.round(cash + fixedIncome + equity + endLiquidRoth)),
         endTotalBalance: Math.max(0, Math.round(endTotal))
       });
     }
@@ -942,6 +1209,8 @@
       totalLifetimeConverted: Math.round(totalLifetimeConverted),
       totalLifetimeExcessSavings: Math.round(totalLifetimeExcessSavings),
       totalLifetimeCashGains: Math.round(totalLifetimeCashGains),
+      totalLifetimeAcaSubsidy: Math.round(totalLifetimeAcaSubsidy),
+      preRetirementLedger: accumulation.preRetirementLedger || [],
       ledger
     };
   }

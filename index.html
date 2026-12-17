@@ -262,12 +262,12 @@
 
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-[11px] text-slate-400 mb-1">Stop Work Age</label>
+              <label class="block text-[11px] text-slate-400 mb-1" title="Automatically synced with Retirement Age">Stop Work Age (Synced)</label>
               <input type="number" id="employmentEndAge" value="65" min="30" max="90" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none" />
             </div>
             <div>
-              <label class="block text-[11px] text-slate-400 mb-1">Pre-Retire Tax Rate (%)</label>
-              <input type="number" id="employmentTaxRate" value="25.0" step="0.5" min="0" max="60" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none" />
+              <label class="block text-[11px] text-slate-400 mb-1" title="Leave at 0 to auto-calculate exact Federal + State + FICA tax">Pre-Retire Tax (%, 0=Auto)</label>
+              <input type="number" id="employmentTaxRate" value="0" step="0.5" min="0" max="60" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none" />
             </div>
           </div>
 
@@ -333,12 +333,23 @@
 
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs text-slate-400 mb-1">Growth Pre-Retire (%)</label>
+              <label class="block text-xs text-slate-400 mb-1" title="Annual growth rate for 401(k), Roth IRA, and Equity before retirement">401(k)/Eq Pre-Retire (%)</label>
               <input type="number" id="growthRatePreRetire" value="7.0" step="0.1" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none" />
             </div>
             <div>
-              <label class="block text-xs text-slate-400 mb-1">Growth Post-Retire (%)</label>
+              <label class="block text-xs text-slate-400 mb-1" title="Annual growth rate for 401(k), Roth IRA, and Equity after retirement">401(k)/Eq Post-Retire (%)</label>
               <input type="number" id="growthRatePostRetire" value="5.0" step="0.1" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-purple-300 mb-1" title="Independent annual yield/return rate for Fixed Income / Bonds">Fixed Income Rate (%)</label>
+              <input type="number" id="growthRateFixedIncome" value="4.0" step="0.1" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-semibold text-purple-200 focus:outline-none focus:ring-1 focus:ring-purple-500" />
+            </div>
+            <div>
+              <label class="block text-xs text-cyan-300 mb-1" title="Independent annual interest rate for Cash Reserve / Money Market">Cash Account Rate (%)</label>
+              <input type="number" id="growthRateCash" value="2.0" step="0.1" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-semibold text-cyan-200 focus:outline-none focus:ring-1 focus:ring-cyan-500" />
             </div>
           </div>
 
@@ -396,6 +407,37 @@
               <label class="block text-xs text-rose-300 font-medium mb-1">Expense Inflation Rate (%)</label>
               <input type="number" id="expenseInflationRate" value="2.5" step="0.1" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-semibold text-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-500" />
             </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-amber-300 font-medium mb-1" title="Annual retirement travel budget (inflated by expense inflation rate)">Annual Travel Expense ($/yr)</label>
+              <div class="relative">
+                <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500 text-xs">$</span>
+                <input type="text" inputmode="decimal" id="annualTravelExpense" value="0" class="format-number w-full bg-slate-900/90 border border-slate-700 rounded-lg pl-7 pr-3 py-1.5 text-sm font-mono text-amber-200 focus:outline-none focus:ring-1 focus:ring-amber-500" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 font-medium mb-1" title="Age when active travel budget stops (e.g. 80, or 100 for lifetime)">Travel Until Age</label>
+              <input type="number" id="travelEndAge" value="80" min="50" max="110" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-semibold text-amber-200 focus:outline-none" />
+            </div>
+          </div>
+
+          <!-- Pre-Medicare ACA (Obamacare) Silver Plan (< Age 65) -->
+          <div class="space-y-1.5 pt-1 border-t border-slate-800/80">
+            <div class="flex items-center justify-between">
+              <p class="text-[11px] font-medium text-sky-300 uppercase tracking-wide">ACA / Obamacare Silver (&lt; Age 65 &bull; Per Person)</p>
+              <span class="text-[10px] text-slate-400 font-mono">Pre-Medicare</span>
+            </div>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500 text-xs">$</span>
+              <input type="text" inputmode="decimal" id="acaSilverMonthly" value="1,100.00" class="format-number w-full bg-slate-900/90 border border-slate-700 rounded-lg pl-7 pr-3 py-1.5 text-xs font-mono text-sky-200 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+            </div>
+            <label class="flex items-center space-x-2 text-slate-300 cursor-pointer pt-0.5">
+              <input type="checkbox" id="enableAcaSubsidy" checked class="w-3.5 h-3.5 rounded bg-slate-900 border-slate-700 text-emerald-500 focus:ring-emerald-500 cursor-pointer" />
+              <span class="text-[11px] font-medium text-emerald-300">Apply MAGI-Based ACA Subsidy (&lt; 400% FPL)</span>
+            </label>
+            <p class="text-[10px] text-slate-400 leading-snug">Applied per person under Age 65 until Medicare starts. Subsidies cap Silver cost at 0%–8.5% of MAGI (Medicaid &lt;138% FPL; $0 subsidy &gt;400% FPL).</p>
           </div>
 
           <!-- Medicare Breakdown: Part A, B, C, D, Medigap -->
@@ -483,42 +525,46 @@
 
     <!-- RIGHT COLUMN: Interactive Dashboards, Charts, & Ledger (8 cols on lg, 9 cols on 2xl) -->
     <section class="lg:col-span-8 xl:col-span-8 2xl:col-span-9 h-full min-h-0 flex flex-col">
-      <div class="flex-1 min-h-0 overflow-y-auto pr-1 space-y-4 custom-scrollbar">
 
-      <!-- KPI Summary Banner -->
-      <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
-        
-        <div class="glass-panel p-3.5 rounded-xl border border-slate-800">
-          <p class="text-[11px] text-slate-400 font-medium">At Retirement</p>
-          <p id="kpiAtRetire" class="text-xl font-bold text-sky-400 font-mono mt-0.5">$0</p>
+      <!-- KPI Summary Banner (Fixed / Pinned at top of right column while scrolling) -->
+      <div class="flex-shrink-0 sticky top-0 z-20 bg-slate-950/95 backdrop-blur-sm pb-3 pr-1">
+        <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+          
+          <div class="glass-panel p-3.5 rounded-xl border border-slate-800">
+            <p class="text-[11px] text-slate-400 font-medium">At Retirement</p>
+            <p id="kpiAtRetire" class="text-xl font-bold text-sky-400 font-mono mt-0.5">$0</p>
+          </div>
+
+          <div class="glass-panel p-3.5 rounded-xl border border-slate-800">
+            <p class="text-[11px] text-slate-400 font-medium">+25 Yr Balance</p>
+            <p id="kpiFinalBalance" class="text-xl font-bold text-emerald-400 font-mono mt-0.5">$0</p>
+          </div>
+
+          <div class="glass-panel p-3.5 rounded-xl border border-slate-800 col-span-2 sm:col-span-1">
+            <p class="text-[11px] text-slate-400 font-medium">Solvency Status</p>
+            <div id="kpiSolvency" class="mt-1"></div>
+          </div>
+
+          <div class="glass-panel p-3.5 rounded-xl border border-slate-800">
+            <p class="text-[11px] text-slate-400 font-medium">Lifetime SS Recv.</p>
+            <p id="kpiTotalSS" class="text-xl font-bold text-emerald-400 font-mono mt-0.5">$0</p>
+          </div>
+
+          <div class="glass-panel p-3.5 rounded-xl border border-slate-800">
+            <p class="text-[11px] text-slate-400 font-medium">Lifetime Taxes</p>
+            <p id="kpiTotalTaxes" class="text-xl font-bold text-orange-400 font-mono mt-0.5">$0</p>
+          </div>
+
+          <div class="glass-panel p-3.5 rounded-xl border border-slate-800 col-span-2 sm:col-span-1">
+            <p class="text-[11px] text-slate-400 font-medium">Best Approach</p>
+            <p id="kpiBestStrategy" class="text-xs font-semibold text-sky-300 mt-1 leading-tight line-clamp-2">Tax Bracket</p>
+          </div>
+
         </div>
-
-        <div class="glass-panel p-3.5 rounded-xl border border-slate-800">
-          <p class="text-[11px] text-slate-400 font-medium">+25 Yr Balance</p>
-          <p id="kpiFinalBalance" class="text-xl font-bold text-emerald-400 font-mono mt-0.5">$0</p>
-        </div>
-
-        <div class="glass-panel p-3.5 rounded-xl border border-slate-800 col-span-2 sm:col-span-1">
-          <p class="text-[11px] text-slate-400 font-medium">Solvency Status</p>
-          <div id="kpiSolvency" class="mt-1"></div>
-        </div>
-
-        <div class="glass-panel p-3.5 rounded-xl border border-slate-800">
-          <p class="text-[11px] text-slate-400 font-medium">Lifetime SS Recv.</p>
-          <p id="kpiTotalSS" class="text-xl font-bold text-emerald-400 font-mono mt-0.5">$0</p>
-        </div>
-
-        <div class="glass-panel p-3.5 rounded-xl border border-slate-800">
-          <p class="text-[11px] text-slate-400 font-medium">Lifetime Taxes</p>
-          <p id="kpiTotalTaxes" class="text-xl font-bold text-orange-400 font-mono mt-0.5">$0</p>
-        </div>
-
-        <div class="glass-panel p-3.5 rounded-xl border border-slate-800 col-span-2 sm:col-span-1">
-          <p class="text-[11px] text-slate-400 font-medium">Best Approach</p>
-          <p id="kpiBestStrategy" class="text-xs font-semibold text-sky-300 mt-1 leading-tight line-clamp-2">Tax Bracket</p>
-        </div>
-
       </div>
+
+      <!-- Scrollable Dashboard Content below the pinned KPI row -->
+      <div class="flex-1 min-h-0 overflow-y-auto pr-1 space-y-4 custom-scrollbar">
 
       <!-- Strategy Recommendation Alert & Insights -->
       <div id="strategyInsights" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -635,7 +681,7 @@
             <span class="flex items-center"><span class="w-3 h-1 bg-amber-400 mr-1.5 rounded"></span> 401(k)</span>
             <span class="flex items-center"><span class="w-3 h-1 bg-emerald-400 mr-1.5 rounded"></span> Roth IRA</span>
             <span class="flex items-center"><span class="w-3 h-1 bg-indigo-400 mr-1.5 rounded"></span> Equity</span>
-            <span class="flex items-center"><span class="w-3 h-1 bg-cyan-400 mr-1.5 rounded"></span> Cash Account</span>
+            <span class="flex items-center"><span class="w-3 h-1 bg-rose-500 mr-1.5 rounded"></span> Liquid Acct (Non-401k)</span>
           </div>
         </div>
 
@@ -699,7 +745,7 @@
         <div class="flex items-center justify-between">
           <div class="flex items-center space-x-2">
             <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-            <h3 class="text-sm font-bold text-slate-200">Year-by-Year Decumulation Ledger (25 Years)</h3>
+            <h3 class="text-sm font-bold text-slate-200">Year-by-Year Ledger (Pre-Retirement + 25-Year Decumulation)</h3>
           </div>
           <span class="text-xs text-slate-400 font-mono">All amounts in USD ($)</span>
         </div>
@@ -708,23 +754,23 @@
           <table class="w-full text-left border-collapse table-auto">
             <thead>
               <tr class="text-[10px] uppercase tracking-wider text-slate-400 font-mono border-b border-slate-700 bg-slate-900/95 backdrop-blur-sm sticky top-0 z-20">
-                <th class="px-1.5 py-2.5 text-center">Yr</th>
-                <th class="px-1.5 py-2.5 text-center">Age</th>
-                <th class="px-2 py-2.5 text-right text-slate-300">Start Balance</th>
-                <th class="px-2 py-2.5 text-right text-rose-300">Living Exp</th>
-                <th class="px-1.5 py-2.5 text-right text-rose-400">Medicare</th>
-                <th class="px-1.5 py-2.5 text-right text-emerald-400">Soc. Sec.</th>
-                <th class="px-1.5 py-2.5 text-right text-teal-300" title="Employment / Consulting + Real Estate / Rental Income (flows into Cash Account)">Work / Other</th>
-                <th class="px-2 py-2.5 text-right text-amber-300">401(k)</th>
-                <th class="px-2 py-2.5 text-right text-purple-300">Roth Conv.</th>
-                <th class="px-2 py-2.5 text-right text-indigo-300">Broker/Cash</th>
-                <th class="px-1.5 py-2.5 text-right text-orange-300">Taxable Inc</th>
-                <th id="ledgerTaxHeader" class="px-1.5 py-2.5 text-right text-orange-400 whitespace-nowrap">Tax (Fed+NJ)</th>
-                <th class="px-2 py-2.5 text-right text-rose-300" title="Total Annual Expense / Outflow (Living Exp + Medicare/IRMAA + Taxes)">Total Exp</th>
-                <th class="px-2 py-2.5 text-right text-cyan-300" title="Cash Account: receives all unused money & cash gains; cannot be negative">Cash Acct</th>
-                <th class="px-2 py-2.5 text-right text-emerald-300">Surplus/Mo</th>
-                <th class="px-2 py-2.5 text-right text-teal-400">Growth</th>
-                <th class="px-2 py-2.5 text-right text-sky-300 font-bold">End Balance</th>
+                <th class="px-1.5 py-2.5 text-center th-tooltip th-tooltip-left" data-tooltip="Retirement year index (Yr 0 = first year of retirement).">Yr</th>
+                <th class="px-1.5 py-2.5 text-center th-tooltip th-tooltip-left" data-tooltip="Your age during this projection year.">Age</th>
+                <th class="px-2 py-2.5 text-right text-slate-300 th-tooltip th-tooltip-left" data-tooltip="Total portfolio balance at the start of the year (401k + Roth + Equity + Fixed Income + Cash).">Start Balance</th>
+                <th class="px-2 py-2.5 text-right text-rose-300 th-tooltip" data-tooltip="Annual living expenses + Annual Travel Expense (✈ icon shown when active, up to Travel Until Age), adjusted for expense inflation.">Living Exp</th>
+                <th class="px-1.5 py-2.5 text-right text-rose-400 th-tooltip" data-tooltip="Annual healthcare: ACA (Obamacare) Silver plan before Age 65, and Medicare (Parts A–D) + Medigap + IRMAA at Age 65+.">Health / Med</th>
+                <th class="px-1.5 py-2.5 text-right text-emerald-400 th-tooltip" data-tooltip="Combined annual gross Social Security benefits (primary + spouse) with COLA adjustments.">Soc. Sec.</th>
+                <th class="px-1.5 py-2.5 text-right text-teal-300 th-tooltip" data-tooltip="Ongoing employment/consulting income plus real estate or rental income (flows into Cash Account).">Work / Other</th>
+                <th class="px-2 py-2.5 text-right text-amber-300 th-tooltip" data-tooltip="Annual withdrawal from pre-tax 401(k)/IRA. Automatically elevated at age 73+ to meet IRS RMDs.">401(k)</th>
+                <th class="px-2 py-2.5 text-right text-purple-300 th-tooltip" data-tooltip="Amount converted from Traditional 401(k) to tax-free Roth IRA during the conversion window.">Roth Conv.</th>
+                <th class="px-2 py-2.5 text-right text-indigo-300 th-tooltip" data-tooltip="Combined annual withdrawals from taxable Brokerage (Equity + Fixed Income), Cash Account, and Roth IRA (tax-free cash) to cover spending.">Broker/Cash</th>
+                <th class="px-1.5 py-2.5 text-right text-orange-300 th-tooltip" data-tooltip="Federal taxable ordinary income (401k, Roth conv, taxable SS, Work/Other, plus Fixed Income &amp; Cash interest) after subtracting the standard deduction.">Taxable Inc</th>
+                <th id="ledgerTaxHeader" class="px-1.5 py-2.5 text-right text-orange-400 whitespace-nowrap th-tooltip" data-tooltip="Total estimated taxes: Federal + State income tax + FICA payroll tax (SS &amp; Medicare withheld on earned salary while working; $0 FICA once retired).">Tax (Fed+NJ)</th>
+                <th class="px-2 py-2.5 text-right text-rose-300 th-tooltip" data-tooltip="Total annual cash outflow: Living Expenses + Annual Travel + ACA/Medicare + Taxes.">Total Exp</th>
+                <th class="px-2 py-2.5 text-right text-cyan-300 th-tooltip" data-tooltip="Liquid Assets (Cash + Fixed Income + Equity + original Roth IRA; excludes 401k-to-Roth conversions so conversions only reduce Liquid Acct by their tax cost). Cannot go negative.">Liquid Acct</th>
+                <th class="px-2 py-2.5 text-right text-emerald-300 th-tooltip" data-tooltip="Monthly average unused surplus cash added to your Cash Account after covering all expenses and taxes.">Surplus/Mo</th>
+                <th class="px-2 py-2.5 text-right text-teal-400 th-tooltip" data-tooltip="Total investment returns & interest earned across all accounts during the year.">Growth</th>
+                <th class="px-2 py-2.5 text-right text-sky-300 font-bold th-tooltip" data-tooltip="Total ending net worth across all accounts (401k + Roth + Equity + Fixed Income + Cash).">End Balance</th>
               </tr>
             </thead>
             <tbody id="ledgerTableBody">

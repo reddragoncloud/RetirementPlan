@@ -581,9 +581,60 @@ console.log('--- Starting Retirement Calculator Unit Tests ---');
   console.log(`✓ Test 14: Dynamic Medicare IRMAA Surcharges (Tier 1: +$${highYr0.irmaaSurcharge.toLocaleString()}/yr vs Tier 0: $0) passed.`);
 }
 
+// Shared deterministic baseline config for Tests 15-17 (independent of user edits to src/config.js)
+const BASELINE_TEST_CONFIG = {
+  currentAge: 61,
+  retireAge: 65,
+  withdrawalAge401k: 67,
+  projectionHorizonYears: 25,
+  current401k: 3000000,
+  currentRothIra: 200000,
+  currentEquity: 400000,
+  currentFixedIncome: 100000,
+  currentCash: 200000,
+  ss65: 3353,
+  ss67: 3995,
+  ssClaimAge: 67,
+  ssColaRate: 2.5,
+  spouseSSMode: 'half_primary',
+  spouseAge: 59,
+  spouseClaimAge: 67,
+  spouseCustomMonthly: 0,
+  employmentIncomeAnnual: 0,
+  employmentGrowthRate: 3.0,
+  employmentEndAge: 65,
+  employmentTaxRate: 0.0,
+  annualContribution401k: 0,
+  otherInvestmentIncomeMonthly: 0,
+  otherInvestmentGrowthRate: 2.5,
+  otherInvestmentStartAge: 65,
+  otherInvestmentEndAge: 100,
+  growthRatePreRetire: 12.0,
+  growthRatePostRetire: 5.0,
+  residenceState: 'NJ',
+  customStateRate: 0.0,
+  taxFilingStatus: 'mfj',
+  monthlyExpense: 7500,
+  expenseInflationRate: 2.5,
+  acaSilverMonthly: 0,
+  medicarePartA: 0.00,
+  medicarePartB: 284.70,
+  medicarePartC: 0.00,
+  medicarePartD: 15.00,
+  medigap: 250.00,
+  strategy: 'tax_optimized',
+  withdrawalMode: 'fixed_rate',
+  withdrawalRate401k: 4.0,
+  rothConversionStrategy: 'fill_12',
+  rothConversionStartAge: 65,
+  rothConversionEndAge: 73,
+  rothConversionCustomAmount: 0,
+  enforceIrmaaCap: true
+};
+
 // Test 15: Cash Account — Unused Money, Gains, Non-Negative Floor, & Negative Cash Alert
 {
-  const defaultConfig = require('../src/config.js');
+  const defaultConfig = BASELINE_TEST_CONFIG;
 
   // Case A: Healthy surplus scenario (Default Config) -> unused money & gains flow into Cash Account, never negative
   const healthyRes = Calculator.projectRetirementDecumulation(defaultConfig, defaultConfig.strategy);
@@ -596,12 +647,19 @@ console.log('--- Starting Retirement Calculator Unit Tests ---');
     assert.ok(r.endCash >= 0, `Cash Account must never be negative (Age ${r.age})`);
     assert.strictEqual(r.isCashNegative, false, `Row at Age ${r.age} should not be flagged negative`);
   });
-  // Verify per-row available-cash-minus-spending shortfall detection on Age 66 (Yr 1 of default config)
-  assert.strictEqual(healthyRes.hasCashShortfall, true, 'Default config Age 66 should flag available cash minus spending < 0');
-  assert.strictEqual(healthyRes.firstCashShortfallAge, 66, 'First cash shortfall age on default config should be 66');
-  assert.strictEqual(healthyRes.ledger[0].isCashShortfall, false, 'Yr 0 (Age 65) has enough cash to cover spending');
-  assert.strictEqual(healthyRes.ledger[1].isCashShortfall, true, 'Yr 1 (Age 66) available cash minus spending is negative');
-  assert.ok(healthyRes.ledger[1].cashShortfallAmount > 0, 'Yr 1 (Age 66) should report positive cashShortfallAmount');
+  // Verify Liquid Assets (Cash + Fixed + Equity + Original Roth; excludes 401k->Roth conversions so conversions only reduce Liquid Acct by tax cost)
+  assert.strictEqual(healthyRes.ledger[0].startLiquidAssets, healthyRes.ledger[0].startBalance - Math.round(Calculator.projectAccumulation(defaultConfig).atRetirement.k401), 'Yr 0 startLiquidAssets must equal total assets minus 401(k)');
+  assert.ok(Math.abs(healthyRes.ledger[0].endLiquidAssets - (healthyRes.ledger[0].endTotalBalance - healthyRes.ledger[0].endK401 - healthyRes.ledger[0].endConvertedRoth)) <= 2, 'Yr 0 endLiquidAssets must exclude 401(k)->Roth conversions');
+  const noConvRes = Calculator.projectRetirementDecumulation({ ...defaultConfig, rothConversionStrategy: 'none' }, defaultConfig.strategy);
+  assert.ok(healthyRes.ledger[0].endLiquidAssets < noConvRes.ledger[0].endLiquidAssets, 'Enabling Roth conversion must reduce Liquid Acct by the conversion tax cost');
+  assert.strictEqual(healthyRes.hasCashShortfall, false, 'With all non-401(k) liquid assets included, baseline Age 66 has no liquid shortfall');
+
+  // Verify per-row available-liquid-minus-spending shortfall detection when all non-401(k) liquid assets are depleted
+  const lowLiquidRes = Calculator.projectRetirementDecumulation({ ...defaultConfig, currentCash: 150000, currentFixedIncome: 0, currentEquity: 0, currentRothIra: 0, rothConversionStrategy: 'none' }, defaultConfig.strategy);
+  assert.strictEqual(lowLiquidRes.hasCashShortfall, true, 'When all non-401(k) liquid assets run out, Age 66 should flag shortfall');
+  assert.strictEqual(lowLiquidRes.firstCashShortfallAge, 66, 'First liquid shortfall age should be 66');
+  assert.strictEqual(lowLiquidRes.ledger[1].isCashShortfall, true, 'Yr 1 (Age 66) available liquid minus spending is negative');
+  assert.ok(lowLiquidRes.ledger[1].cashShortfallAmount > 0, 'Yr 1 (Age 66) should report positive cashShortfallAmount');
 
   // Case B: Settings causing Cash Account deficit (401k locked until 70, low liquid accounts, high expenses)
   const deficitRes = Calculator.projectRetirementDecumulation({
@@ -658,7 +716,7 @@ console.log('--- Starting Retirement Calculator Unit Tests ---');
 
 // Test 16: Other Investment / Rental Income (Real Estate) — Flows into Cash Account & Taxes
 {
-  const defaultConfig = require('../src/config.js');
+  const defaultConfig = BASELINE_TEST_CONFIG;
   const baseRes = Calculator.projectRetirementDecumulation(defaultConfig, defaultConfig.strategy);
 
   // Add $3,500/mo rental income starting at Age 65 through Age 90, growing at 2.5%/yr
@@ -698,7 +756,7 @@ console.log('--- Starting Retirement Calculator Unit Tests ---');
 
 // Test 17: Employment / Pre-Retirement Income (Pre-Retirement Surplus -> Cash Acct & Optional Post-Retirement Work)
 {
-  const defaultConfig = require('../src/config.js');
+  const defaultConfig = BASELINE_TEST_CONFIG;
   const baseAcc = Calculator.projectAccumulation(defaultConfig);
   const baseDecum = Calculator.projectRetirementDecumulation(defaultConfig, defaultConfig.strategy);
 
@@ -740,7 +798,296 @@ console.log('--- Starting Retirement Calculator Unit Tests ---');
   assert.ok(partTimeRes.totalLifetimeEmploymentIncome === 180000, 'Total post-retirement employment income for ages 65-67 should be $180,000');
   assert.ok(partTimeRes.totalLifetimeTaxes > baseDecum.totalLifetimeTaxes, 'Post-retirement employment income should increase taxes (including 7.65% FICA)');
 
+  // Case C: Stopping work BEFORE retireAge (empEndAge = 63, retireAge = 65) must still deduct living expenses during Ages 63-64
+  const earlyStopAcc = Calculator.projectAccumulation({
+    ...empPreInputs,
+    retireAge: 65,
+    employmentEndAge: 63
+  });
+  assert.ok(earlyStopAcc.atRetirement.cash < empAcc.atRetirement.cash - 200000, 'Stopping work at 63 before retireAge 65 must deduct living expenses for Ages 63-64');
+
   console.log(`✓ Test 17: Employment / Pre-Retirement Income passed (Cash @ 65: $${empAcc.atRetirement.cash.toLocaleString()} vs Base $${baseAcc.atRetirement.cash.toLocaleString()}, Part-time 65-67: $${partTimeRes.totalLifetimeEmploymentIncome.toLocaleString()}).`);
+}
+
+// Test 18: Pre-Medicare ACA (Obamacare) Silver Plan Costs (< Age 65) & Mixed-Age Couple Transition
+{
+  // Primary retires at 63, Spouse is 2 years younger (61 at retirement)
+  // Age 63 (Spouse 61): 2 persons on ACA Silver ($1,100/mo * 12 * 2 = $26,400/yr at 0% inflation)
+  // Age 65 (Spouse 63): 1 person on Medicare ($500/mo * 12 = $6,000/yr) + 1 person on ACA Silver ($1,100/mo * 12 = $13,200/yr) = $19,200/yr
+  // Age 67 (Spouse 65): 2 persons on Medicare ($500/mo * 12 * 2 = $12,000/yr), $0 ACA
+  const acaRes = Calculator.projectRetirementDecumulation({
+    currentAge: 63,
+    retireAge: 63,
+    spouseAge: 61,
+    withdrawalAge401k: 67,
+    projectionHorizonYears: 10,
+    current401k: 2000000,
+    currentCash: 400000,
+    currentEquity: 300000,
+    currentFixedIncome: 100000,
+    currentRothIra: 100000,
+    monthlyExpense: 6000,
+    expenseInflationRate: 0.0,
+    acaSilverMonthly: 1100,
+    medicarePartA: 0,
+    medicarePartB: 250,
+    medicarePartC: 0,
+    medicarePartD: 50,
+    medigap: 200, // total Medicare = $500/mo per person = $6,000/yr
+    medicareIsMonthly: true,
+    taxFilingStatus: 'mfj',
+    ss65: 3000,
+    ss67: 3500,
+    ssClaimAge: 67
+  });
+
+  const yrAge63 = acaRes.ledger.find(r => r.age === 63);
+  const yrAge65 = acaRes.ledger.find(r => r.age === 65);
+  const yrAge67 = acaRes.ledger.find(r => r.age === 67);
+
+  assert.strictEqual(yrAge63.acaCoveredCount, 2, 'At Age 63 (Spouse 61), 2 persons should be on ACA Silver');
+  assert.strictEqual(yrAge63.medicareCoveredCount, 0, 'At Age 63 (Spouse 61), 0 persons should be on Medicare');
+  assert.strictEqual(yrAge63.acaCost, 26400, 'At Age 63, ACA Silver cost for 2 persons should be $26,400/yr');
+  assert.strictEqual(yrAge63.totalMedicare, 26400, 'Total healthcare at Age 63 should equal ACA Silver cost');
+
+  assert.strictEqual(yrAge65.acaCoveredCount, 1, 'At Age 65 (Spouse 63), 1 person (Spouse) should still be on ACA Silver');
+  assert.strictEqual(yrAge65.medicareCoveredCount, 1, 'At Age 65 (Spouse 63), 1 person (Primary) should be on Medicare');
+  assert.strictEqual(yrAge65.acaCost, 13200, 'At Age 65, ACA Silver cost for 1 person should be $13,200/yr');
+  assert.strictEqual(yrAge65.totalMedicare, 19200, 'Total healthcare at Age 65 should be $13,200 ACA + $6,000 Medicare = $19,200');
+
+  assert.strictEqual(yrAge67.acaCoveredCount, 0, 'At Age 67 (Spouse 65), 0 persons should be on ACA Silver');
+  assert.strictEqual(yrAge67.medicareCoveredCount, 2, 'At Age 67 (Spouse 65), 2 persons should be on Medicare');
+  assert.strictEqual(yrAge67.acaCost, 0, 'At Age 67, ACA Silver cost should be $0');
+  assert.strictEqual(yrAge67.totalMedicare, 12000, 'Total healthcare at Age 67 should be $12,000 Medicare for 2 persons');
+
+  console.log(`✓ Test 18: Pre-Medicare ACA (Obamacare) Silver Plan passed (Age 63: $${yrAge63.totalMedicare.toLocaleString()} ACA, Age 65: $${yrAge65.totalMedicare.toLocaleString()} Bridge, Age 67: $${yrAge67.totalMedicare.toLocaleString()} Medicare).`);
+}
+
+// Test 19: MAGI-Based ACA (Obamacare) Silver Subsidies (Medicaid <138% FPL, PTC Sweet Spot 138%-400% FPL, Cliff >400% FPL)
+{
+  const TaxRules = require('../src/taxRules.js');
+
+  // 1. Direct TaxRules.calculateAcaSubsidy unit checks (MFJ 2026 FPL = $21,150)
+  // Case A: $0 MAGI (< 138% FPL = $29,187) -> Medicaid eligible ($0 net, full $26,400 subsidy)
+  const subMedicaid = TaxRules.calculateAcaSubsidy({ magi: 0, grossAcaPremium: 26400, filingStatus: 'mfj' });
+  assert.strictEqual(subMedicaid.isMedicaidEligible, true, '$0 MAGI should be Medicaid eligible (<138% FPL)');
+  assert.strictEqual(subMedicaid.netAcaCost, 0, 'Medicaid eligible net ACA cost should be $0');
+  assert.strictEqual(subMedicaid.subsidyAmount, 26400, 'Full premium subsidized under Medicaid');
+
+  // Case B: $45,000 MAGI (~213% FPL -> ~4.5% of MAGI ≈ $2,030/yr out-of-pocket, saving ~$24,370/yr)
+  const subSweetSpot = TaxRules.calculateAcaSubsidy({ magi: 45000, grossAcaPremium: 26400, filingStatus: 'mfj' });
+  assert.strictEqual(subSweetSpot.isMedicaidEligible, false);
+  assert.strictEqual(subSweetSpot.isAcaCliffTriggered, false);
+  assert.ok(subSweetSpot.netAcaCost > 1500 && subSweetSpot.netAcaCost < 2800, 'At $45k MAGI, net ACA cost should be ~$2k/yr');
+  assert.ok(subSweetSpot.subsidyAmount > 23000, 'At $45k MAGI, ACA subsidy should save > $23,000/yr');
+
+  // Case C: $130,000 MAGI (> 400% FPL = $84,600) -> 400% FPL cliff ($0 subsidy, full $26,400 paid)
+  const subCliff = TaxRules.calculateAcaSubsidy({ magi: 130000, grossAcaPremium: 26400, filingStatus: 'mfj' });
+  assert.strictEqual(subCliff.isAcaCliffTriggered, true, '$130k MAGI must trigger 400% FPL subsidy cliff');
+  assert.strictEqual(subCliff.subsidyAmount, 0, 'Above 400% FPL cliff should receive $0 subsidy');
+  assert.strictEqual(subCliff.netAcaCost, 26400, 'Above 400% FPL cliff must pay full unsubsidized Silver premium');
+
+  // 2. Integration in decumulation: Age 63 living on Cash ($0 MAGI -> Medicaid $0) vs Age 65 with $130k Roth conversion (Cliff -> $0 subsidy for spouse)
+  const simSub = Calculator.projectRetirementDecumulation({
+    currentAge: 63,
+    retireAge: 63,
+    spouseAge: 61,
+    withdrawalAge401k: 67,
+    projectionHorizonYears: 6,
+    current401k: 2000000,
+    currentCash: 400000,
+    currentEquity: 200000,
+    currentFixedIncome: 50000,
+    currentRothIra: 100000,
+    monthlyExpense: 6000,
+    expenseInflationRate: 0.0,
+    acaSilverMonthly: 1100,
+    enableAcaSubsidy: true,
+    medicarePartB: 250,
+    medicarePartD: 50,
+    medigap: 200,
+    taxFilingStatus: 'mfj',
+    rothConversionStrategy: 'fill_12',
+    rothConversionStartAge: 65,
+    rothConversionEndAge: 73
+  });
+
+  const row63 = simSub.ledger.find(r => r.age === 63);
+  const row65 = simSub.ledger.find(r => r.age === 65);
+  assert.strictEqual(row63.isMedicaidEligible, true, 'Age 63 with $0 MAGI should be Medicaid eligible');
+  assert.strictEqual(row63.acaCost, 0, 'Age 63 net ACA cost should be $0');
+  assert.strictEqual(row63.acaSubsidy, 26400, 'Age 63 should record $26,400 ACA subsidy saved');
+  assert.strictEqual(row65.isAcaCliffTriggered, true, 'Age 65 with $130,150 fill_12 Roth conversion should trigger 400% FPL cliff for spouse ACA');
+  assert.strictEqual(row65.acaSubsidy, 0, 'Age 65 cliff year should have $0 ACA subsidy');
+  assert.ok(simSub.totalLifetimeAcaSubsidy > 50000, 'Lifetime ACA subsidies saved across Ages 63-64 should exceed $50,000');
+
+  console.log(`✓ Test 19: MAGI-Based ACA Subsidies passed ($45k MAGI net: $${Math.round(subSweetSpot.netAcaCost).toLocaleString()}/yr, Lifetime Subsidy Saved: $${simSub.totalLifetimeAcaSubsidy.toLocaleString()}).`);
+}
+
+// Test 20: Independent Growth Rates for Fixed Income, Cash, and 401(k)/Equity
+{
+  const acc = Calculator.projectAccumulation({
+    currentAge: 62,
+    retireAge: 63, // 1 year accumulation
+    current401k: 1000000,
+    currentRothIra: 100000,
+    currentEquity: 100000,
+    currentFixedIncome: 100000,
+    currentCash: 100000,
+    growthRatePreRetire: 12.0,
+    growthRateFixedIncome: 4.0,
+    growthRateCash: 3.5
+  });
+
+  assert.strictEqual(acc.atRetirement.k401, 1120000, '401(k) should grow at 12.0% pre-retire');
+  assert.strictEqual(acc.atRetirement.fixedIncome, 104000, 'Fixed Income should grow independently at 4.0% (not 7.2%)');
+  assert.strictEqual(acc.atRetirement.cash, 103500, 'Cash should grow independently at 3.5% (not 2.0%)');
+
+  const dec = Calculator.projectRetirementDecumulation({
+    currentAge: 65,
+    retireAge: 65,
+    withdrawalAge401k: 65,
+    projectionHorizonYears: 2,
+    current401k: 1000000,
+    currentRothIra: 100000,
+    currentEquity: 100000,
+    currentFixedIncome: 100000,
+    currentCash: 100000,
+    growthRatePostRetire: 6.0,
+    growthRateFixedIncome: 4.5,
+    growthRateCash: 3.0,
+    residenceState: 'NONE', // 0% state tax; $7.5k interest < $33.2k fed std deduction -> $0 tax to isolate pure compounding
+    monthlyExpense: 0,
+    ss65: 0,
+    ss67: 0,
+    medicarePartA: 0,
+    medicarePartB: 0,
+    medicarePartC: 0,
+    medicarePartD: 0,
+    medigap: 0,
+    withdrawalMode: 'expense_driven',
+    rothConversionStrategy: 'none'
+  });
+
+  assert.strictEqual(dec.ledger[0].endK401, 1060000, 'Post-retire 401(k) should grow at 6.0%');
+  assert.strictEqual(dec.ledger[0].endFixedIncome, 104500, 'Post-retire Fixed Income should grow independently at 4.5%');
+  assert.strictEqual(dec.ledger[0].endCash, 103000, 'Post-retire Cash should grow independently at 3.0%');
+
+  console.log('✓ Test 20: Independent Growth Rates for 401(k), Fixed Income, and Cash passed.');
+}
+
+// Test 21: Annual Retirement Travel Expense (Inflation & Travel End Age Cutoff)
+{
+  const baseTravelInputs = {
+    currentAge: 65,
+    retireAge: 65,
+    withdrawalAge401k: 65,
+    projectionHorizonYears: 20,
+    current401k: 2000000,
+    currentCash: 200000,
+    currentEquity: 200000,
+    currentFixedIncome: 100000,
+    currentRothIra: 100000,
+    monthlyExpense: 5000,
+    expenseInflationRate: 0.025,
+    ss65: 3000,
+    ss67: 3500,
+    ssClaimAge: 65,
+    medicarePartA: 0,
+    medicarePartB: 0,
+    medicarePartC: 0,
+    medicarePartD: 0,
+    medigap: 0
+  };
+
+  const noTravel = Calculator.projectRetirementDecumulation({ ...baseTravelInputs, annualTravelExpense: 0 });
+  const withTravel = Calculator.projectRetirementDecumulation({ ...baseTravelInputs, annualTravelExpense: 15000, travelEndAge: 75 });
+
+  const row65 = withTravel.ledger.find(r => r.age === 65);
+  const row75 = withTravel.ledger.find(r => r.age === 75);
+  const row76 = withTravel.ledger.find(r => r.age === 76);
+
+  assert.strictEqual(row65.annualTravelExpense, 15000, 'Yr 0 (Age 65) travel expense should be $15,000');
+  assert.strictEqual(row75.annualTravelExpense, Math.round(15000 * Math.pow(1.025, 10)), 'Age 75 travel expense should compound at 2.5% inflation');
+  assert.strictEqual(row76.annualTravelExpense, 0, 'Age 76 travel expense must be $0 after travelEndAge (75)');
+  assert.strictEqual(row65.totalAnnualNeed, row65.annualLivingExpense + row65.annualTravelExpense + row65.totalMedicare, 'totalAnnualNeed must include annualTravelExpense');
+  assert.ok(withTravel.totalLifetimeExpenses > noTravel.totalLifetimeExpenses + 180000, 'Lifetime expenses must reflect inflated travel budget');
+
+  console.log(`✓ Test 21: Annual Retirement Travel Expense passed (Age 65: $${row65.annualTravelExpense.toLocaleString()}, Age 75: $${row75.annualTravelExpense.toLocaleString()}, Age 76: $0).`);
+}
+
+// Test 22: Fixed Income & Cash Interest Taxed as Ordinary Income (Federal + State + MAGI)
+{
+  const TaxRules = require('../src/taxRules.js');
+
+  // 1. Direct TaxRules check: $50,000 taxable interest in NJ MFJ (Age 65, Std Ded $33,200 -> $16,800 fed taxable @ 10% = $1,680; NJ tax on $50k = $805)
+  const intTax = TaxRules.calculateYearlyTaxes({
+    taxableInterest: 50000,
+    residenceState: 'NJ',
+    filingStatus: 'mfj',
+    age: 65,
+    spouseAge: 65
+  });
+  assert.strictEqual(intTax.taxableOrdinaryIncome, 16800, 'Taxable interest above MFJ std deduction must be taxed as ordinary income');
+  assert.strictEqual(intTax.fedOrdinaryTax, 1680, 'Federal tax on $16,800 ordinary interest income should be $1,680');
+  assert.strictEqual(intTax.stateTax, 805, 'NJ state tax on $50k interest should be $805 (no pension exclusion)');
+
+  // 2. Decumulation check: High Fixed Income ($1M @ 5% = $50k) + Cash ($1M @ 3% = $30k) = $80k/yr taxable interest -> produces taxes > $0
+  const intDec = Calculator.projectRetirementDecumulation({
+    currentAge: 65,
+    retireAge: 65,
+    withdrawalAge401k: 70,
+    projectionHorizonYears: 3,
+    current401k: 0,
+    currentRothIra: 0,
+    currentEquity: 0,
+    currentFixedIncome: 1000000,
+    currentCash: 1000000,
+    growthRateFixedIncome: 5.0,
+    growthRateCash: 3.0,
+    residenceState: 'NJ',
+    taxFilingStatus: 'mfj',
+    monthlyExpense: 0,
+    ss65: 0,
+    ss67: 0,
+    medicarePartA: 0,
+    medicarePartB: 0,
+    medicarePartC: 0,
+    medicarePartD: 0,
+    medigap: 0,
+    rothConversionStrategy: 'none'
+  });
+
+  assert.strictEqual(intDec.ledger[0].taxableInterest, 80000, 'Yr 0 taxableInterest should equal $50k fixed + $30k cash = $80,000');
+  assert.ok(intDec.ledger[0].totalTaxes > 6000, 'Yr 0 totalTaxes must tax the $80,000 fixed + cash interest');
+
+  console.log(`✓ Test 22: Fixed Income & Cash Interest Taxation passed ($80k interest -> $${intDec.ledger[0].totalTaxes.toLocaleString()} Fed+NJ tax).`);
+}
+
+// Test 23: Pre-Retirement Ledger Rows (Yr -N .. Yr -1) Seamlessly Hand Off to Yr 0 (Retirement Age)
+{
+  const preRes = Calculator.projectRetirementDecumulation({
+    ...BASELINE_TEST_CONFIG,
+    currentAge: 62,
+    retireAge: 65,
+    employmentIncomeAnnual: 300000,
+    employmentGrowthRate: 3.0,
+    employmentEndAge: 65,
+    employmentTaxRate: 0.0,
+    annualContribution401k: 35000
+  }, 'tax_optimized');
+
+  assert.strictEqual(preRes.preRetirementLedger.length, 3, 'Should produce 3 pre-retirement rows for Ages 62, 63, 64');
+  assert.strictEqual(preRes.preRetirementLedger[0].yearIndex, -3, 'First pre-retirement row should be Yr -3');
+  assert.strictEqual(preRes.preRetirementLedger[0].age, 62, 'First pre-retirement row should be Age 62');
+  assert.strictEqual(preRes.preRetirementLedger[0].isPreRetirement, true);
+  assert.strictEqual(preRes.preRetirementLedger[0].employmentIncome, 300000, 'Yr -3 should show $300k employment income');
+  assert.strictEqual(preRes.preRetirementLedger[0].contribution401k, 35000, 'Yr -3 should show $35k 401(k) contribution');
+  assert.ok(preRes.preRetirementLedger[0].totalTaxes > 50000, 'Yr -3 should include Federal + State + FICA taxes');
+  assert.strictEqual(preRes.preRetirementLedger[2].yearIndex, -1, 'Last pre-retirement row should be Yr -1 (Age 64)');
+  assert.ok(Math.abs(preRes.preRetirementLedger[2].endTotalBalance - preRes.ledger[0].startBalance) <= 2, 'Last pre-retirement End Balance must match Yr 0 Start Balance');
+
+  console.log(`✓ Test 23: Pre-Retirement Ledger Rows passed (Yr -3..Yr -1 -> Yr 0 Start: $${preRes.ledger[0].startBalance.toLocaleString()}).`);
 }
 
 console.log('--- All Calculator Unit Tests Passed Successfully! ---');
