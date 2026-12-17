@@ -133,3 +133,20 @@ Run unit tests with Node:
 ```bash
 node tests/calculator.test.js
 ```
+
+## Packaging & Sharing (Single-File Bundle)
+- **Default packaged config file:** `src/config.sample.js` *(edit this file if you want to customize the sample defaults bundled for other people; your personal `src/config.js` is never modified or included).*
+
+Build a self-contained single HTML file (and zipped versions) using `src/config.sample.js`:
+```bash
+node scripts/package.js
+```
+This outputs:
+- `dist/RetirementPlan.html` — Single self-contained HTML file (recipients just double-click to open in any browser).
+- `dist/RetirementPlan_SingleFile.zip` — Compressed single HTML file (~45 KB, easy to email).
+- `dist/RetirementPlan.zip` — Full folder archive (`index.html` + `src/` + `README.md`, with `src/config.sample.js` copied in as `src/config.js`).
+
+To bundle a different config file instead of `src/config.sample.js`:
+```bash
+node scripts/package.js --config=path/to/custom_config.js
+```

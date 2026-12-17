@@ -89,17 +89,27 @@ fs.copyFileSync(path.join(rootDir, 'src', 'calculator.js'), path.join(stagingDir
 fs.copyFileSync(path.join(rootDir, 'src', 'app.js'), path.join(stagingDir, 'src', 'app.js'));
 
 const zipPath = path.join(distDir, 'RetirementPlan.zip');
+const singleZipPath = path.join(distDir, 'RetirementPlan_SingleFile.zip');
 if (fs.existsSync(zipPath)) {
   fs.unlinkSync(zipPath);
 }
+if (fs.existsSync(singleZipPath)) {
+  fs.unlinkSync(singleZipPath);
+}
 
 let zipCreated = false;
+let singleZipCreated = false;
 try {
   execFileSync('zip', ['-r', '-q', zipPath, 'RetirementPlan'], { cwd: distDir });
   zipCreated = true;
 } catch (err) {
   console.warn('Warning: `zip` command failed; clean folder is still available at dist/RetirementPlan/');
 }
+
+try {
+  execFileSync('zip', ['-j', '-q', singleZipPath, singleHtmlPath], { cwd: distDir });
+  singleZipCreated = true;
+} catch (err) {}
 
 // Clean up staging folder if zip succeeded
 if (zipCreated) {
@@ -111,7 +121,10 @@ const fmtKb = (p) => (fs.statSync(p).size / 1024).toFixed(1) + ' KB';
 console.log('=== RetirementPlan Packaging Complete ===');
 console.log(`Config used : ${path.relative(rootDir, configPath)}`);
 console.log(`Single HTML : dist/RetirementPlan.html (${fmtKb(singleHtmlPath)})`);
+if (singleZipCreated) {
+  console.log(`Single Zip  : dist/RetirementPlan_SingleFile.zip (${fmtKb(singleZipPath)})`);
+}
 if (zipCreated) {
-  console.log(`Zip Archive : dist/RetirementPlan.zip (${fmtKb(zipPath)})`);
+  console.log(`Folder Zip  : dist/RetirementPlan.zip (${fmtKb(zipPath)})`);
 }
 console.log('Your personal src/config.js was NOT modified.');
