@@ -74,8 +74,8 @@
     </div>
   </header>
 
-  <!-- Main Content Layout (Full browser viewport width; compact left sidebar so 17-col ledger fits without horizontal scroll) -->
-  <main class="flex-1 min-h-0 w-full max-w-full p-2.5 lg:p-3 grid grid-cols-1 lg:grid-cols-[310px_minmax(0,1fr)] xl:grid-cols-[325px_minmax(0,1fr)] gap-3 lg:gap-4 overflow-hidden">
+  <!-- Main Content Layout (Full browser viewport width; wide enough sidebar so 2-col labels stay single-line) -->
+  <main class="flex-1 min-h-0 w-full max-w-full p-2.5 lg:p-3 grid grid-cols-1 lg:grid-cols-[410px_minmax(0,1fr)] xl:grid-cols-[435px_minmax(0,1fr)] gap-3 lg:gap-4 overflow-hidden">
 
     <!-- LEFT COLUMN: Parameter Inputs Form -->
     <section class="h-full min-h-0 flex flex-col">
@@ -398,21 +398,21 @@
 
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs text-rose-300 font-medium mb-1">Monthly Living Expense ($/mo)</label>
+              <label class="block text-xs text-rose-300 font-medium mb-1 whitespace-nowrap">Monthly Living Expense ($/mo)</label>
               <div class="relative">
                 <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500 text-xs">$</span>
                 <input type="text" inputmode="decimal" id="monthlyExpense" value="6,000" class="format-number w-full bg-slate-900/90 border border-slate-700 rounded-lg pl-7 pr-3 py-1.5 text-sm font-mono text-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-500" />
               </div>
             </div>
             <div>
-              <label class="block text-xs text-rose-300 font-medium mb-1">Expense Inflation Rate (%)</label>
+              <label class="block text-xs text-rose-300 font-medium mb-1 whitespace-nowrap">Expense Inflation Rate (%)</label>
               <input type="number" id="expenseInflationRate" value="2.5" step="0.1" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-1.5 text-sm font-semibold text-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-500" />
             </div>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs text-amber-300 font-medium mb-1" title="Annual retirement travel budget (inflated by expense inflation rate)">Annual Travel Expense ($/yr)</label>
+              <label class="block text-xs text-amber-300 font-medium mb-1 whitespace-nowrap" title="Annual retirement travel budget (inflated by expense inflation rate)">Annual Travel Expense ($/yr)</label>
               <div class="relative">
                 <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500 text-xs">$</span>
                 <input type="text" inputmode="decimal" id="annualTravelExpense" value="0" class="format-number w-full bg-slate-900/90 border border-slate-700 rounded-lg pl-7 pr-3 py-1.5 text-sm font-mono text-amber-200 focus:outline-none focus:ring-1 focus:ring-amber-500" />
