@@ -6,6 +6,13 @@
   --font-mono: 'JetBrains Mono', monospace;
 }
 
+html, body {
+  width: 100%;
+  max-width: 100vw;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
 body {
   font-family: var(--font-sans);
   background-color: #0b1120;
@@ -139,9 +146,19 @@ input[type="range"] {
   transition: opacity 0.1s ease, visibility 0.1s ease;
 }
 
+.rmd-tooltip-wrapper:hover {
+  z-index: 40;
+}
+
 .rmd-tooltip-wrapper:hover .rmd-tooltip-popup {
   visibility: visible;
   opacity: 1;
+}
+
+/* Flip tooltips downward on the top 4 ledger rows so they are never clipped by the sticky header */
+#ledgerTableBody tr:nth-child(-n+4) .rmd-tooltip-popup {
+  bottom: auto;
+  top: calc(100% + 4px);
 }
 
 /* Table Header Instant Hover Tooltip (drops downward so sticky header never clips) */

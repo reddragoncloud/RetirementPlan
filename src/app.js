@@ -1273,17 +1273,17 @@ function renderLedgerTable(ledger, preRetirementLedger = []) {
   allRows.forEach(row => {
     const tr = document.createElement('tr');
     if (row.isPreRetirement) {
-      tr.className = 'border-b border-sky-900/50 bg-sky-950/20 hover:bg-sky-950/40 text-xs font-mono transition-colors';
+      tr.className = 'border-b border-sky-900/50 bg-sky-950/20 hover:bg-sky-950/40 text-[11px] font-mono transition-colors';
     } else if (row.isCashNegative) {
-      tr.className = 'border-b border-rose-900/60 bg-rose-950/35 hover:bg-rose-950/55 text-xs font-mono transition-colors';
+      tr.className = 'border-b border-rose-900/60 bg-rose-950/35 hover:bg-rose-950/55 text-[11px] font-mono transition-colors';
     } else if (row.isCashShortfall) {
-      tr.className = 'border-b border-amber-900/50 bg-amber-950/25 hover:bg-amber-950/45 text-xs font-mono transition-colors';
+      tr.className = 'border-b border-amber-900/50 bg-amber-950/25 hover:bg-amber-950/45 text-[11px] font-mono transition-colors';
     } else {
-      tr.className = 'border-b border-slate-800/80 hover:bg-slate-800/60 text-xs font-mono transition-colors';
+      tr.className = 'border-b border-slate-800/80 hover:bg-slate-800/60 text-[11px] font-mono transition-colors';
     }
 
     const savingsBadge = row.excessSavingsMonthly > 0 
-      ? `<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950/90 text-emerald-300 border border-emerald-500/40">+${fmtCurr(row.excessSavingsMonthly)}/mo</span>`
+      ? `<span class="inline-flex items-center px-1 py-0.5 rounded text-[10px] font-bold bg-emerald-950/90 text-emerald-300 border border-emerald-500/40">+${fmtCurr(row.excessSavingsMonthly)}</span>`
       : `<span class="text-slate-600 font-normal">$0</span>`;
 
     let k401Html = '<span class="text-slate-600 text-[10px]">Locked</span>';
@@ -1540,17 +1540,17 @@ function renderLedgerTable(ledger, preRetirementLedger = []) {
       : `Yr ${row.yearIndex}`;
 
     tr.innerHTML = `
-      <td class="px-1.5 py-1.5 text-center text-slate-400 whitespace-nowrap">${yrCellHtml}</td>
-      <td class="px-1.5 py-1.5 text-center text-sky-400 font-bold whitespace-nowrap">${row.age}</td>
-      <td class="px-2 py-1.5 text-right text-slate-200 whitespace-nowrap">${fmtCurr(row.startBalance)}</td>
-      <td class="px-2 py-1.5 text-right text-rose-300 whitespace-nowrap">${livingExpHtml}</td>
-      <td class="px-1.5 py-1.5 text-right text-rose-400/90 whitespace-nowrap text-[10px]">${medicareHtml}</td>
-      <td class="px-1.5 py-1.5 text-right text-emerald-400 whitespace-nowrap font-medium">${fmtCurr(row.socialSecurityGross)}</td>
-      <td class="px-1.5 py-1.5 text-right text-teal-300 whitespace-nowrap">${workOtherHtml}</td>
-      <td class="px-2 py-1.5 text-right text-amber-300 whitespace-nowrap">${k401Html}</td>
-      <td class="px-2 py-1.5 text-right text-purple-300 whitespace-nowrap">${row.rothConversion > 0 ? fmtCurr(row.rothConversion) : '<span class="text-slate-600">$0</span>'}</td>
-      <td class="px-2 py-1.5 text-right text-indigo-300 whitespace-nowrap">${brokerCashHtml}</td>
-      <td class="px-1.5 py-1.5 text-right text-orange-300 whitespace-nowrap font-mono">
+      <td class="px-1 py-1.5 text-center text-slate-400 whitespace-nowrap">${yrCellHtml}</td>
+      <td class="px-1 py-1.5 text-center text-sky-400 font-bold whitespace-nowrap">${row.age}</td>
+      <td class="px-1 py-1.5 text-right text-slate-200 whitespace-nowrap">${fmtCurr(row.startBalance)}</td>
+      <td class="px-1 py-1.5 text-right text-rose-300 whitespace-nowrap">${livingExpHtml}</td>
+      <td class="px-1 py-1.5 text-right text-rose-400/90 whitespace-nowrap text-[10px]">${medicareHtml}</td>
+      <td class="px-1 py-1.5 text-right text-emerald-400 whitespace-nowrap font-medium">${fmtCurr(row.socialSecurityGross)}</td>
+      <td class="px-1 py-1.5 text-right text-teal-300 whitespace-nowrap">${workOtherHtml}</td>
+      <td class="px-1 py-1.5 text-right text-amber-300 whitespace-nowrap">${k401Html}</td>
+      <td class="px-1 py-1.5 text-right text-purple-300 whitespace-nowrap">${row.rothConversion > 0 ? fmtCurr(row.rothConversion) : '<span class="text-slate-600">$0</span>'}</td>
+      <td class="px-1 py-1.5 text-right text-indigo-300 whitespace-nowrap">${brokerCashHtml}</td>
+      <td class="px-1 py-1.5 text-right text-orange-300 whitespace-nowrap font-mono">
         <div class="rmd-tooltip-wrapper cursor-help">
           <div class="rmd-tooltip-popup font-sans">
             <div class="font-bold text-orange-300 text-[11px] mb-1">Taxable Ordinary Income</div>
@@ -1561,7 +1561,7 @@ function renderLedgerTable(ledger, preRetirementLedger = []) {
           <span>${fmtCurr(row.taxableIncome)}</span>
         </div>
       </td>
-      <td class="px-1.5 py-1.5 text-right text-orange-400 whitespace-nowrap">
+      <td class="px-1 py-1.5 text-right text-orange-400 whitespace-nowrap">
         <div class="rmd-tooltip-wrapper cursor-help">
           <div class="rmd-tooltip-popup font-sans">
             <div class="font-bold text-orange-300 text-[11px] mb-1">Tax Breakdown</div>
@@ -1574,7 +1574,7 @@ function renderLedgerTable(ledger, preRetirementLedger = []) {
           <span>${fmtCurr(row.totalTaxes)}</span>
         </div>
       </td>
-      <td class="px-2 py-1.5 text-right text-rose-300 font-semibold whitespace-nowrap">
+      <td class="px-1 py-1.5 text-right text-rose-300 font-semibold whitespace-nowrap">
         <div class="rmd-tooltip-wrapper cursor-help">
           <div class="rmd-tooltip-popup font-sans">
             <div class="font-bold text-rose-300 text-[11px] mb-1">Total Annual Outflow</div>
@@ -1587,10 +1587,24 @@ function renderLedgerTable(ledger, preRetirementLedger = []) {
           <span>${fmtCurr(totalSpendingRow)}</span>
         </div>
       </td>
-      <td class="px-2 py-1.5 text-right whitespace-nowrap">${cashAcctHtml}</td>
-      <td class="px-2 py-1.5 text-right whitespace-nowrap">${savingsBadge}</td>
-      <td class="px-2 py-1.5 text-right text-teal-400 whitespace-nowrap">${fmtCurr(row.growthEarned)}</td>
-      <td class="px-2 py-1.5 text-right font-bold whitespace-nowrap ${row.endTotalBalance > 0 ? 'text-sky-300' : 'text-rose-400'}">${fmtCurr(row.endTotalBalance)}</td>
+      <td class="px-1 py-1.5 text-right whitespace-nowrap">${cashAcctHtml}</td>
+      <td class="px-1 py-1.5 text-right whitespace-nowrap">${savingsBadge}</td>
+      <td class="px-1 py-1.5 text-right text-teal-400 whitespace-nowrap">${fmtCurr(row.growthEarned)}</td>
+      <td class="px-1 py-1.5 text-right font-bold whitespace-nowrap ${row.endTotalBalance > 0 ? 'text-sky-300' : 'text-rose-400'}">
+        <div class="rmd-tooltip-wrapper cursor-help">
+          <div class="rmd-tooltip-popup font-sans">
+            <div class="font-bold text-sky-300 text-[11px] mb-1">Ending Net Worth Breakdown</div>
+            <div class="text-[10px] text-slate-300">401(k) / Pre-Tax: <span class="text-amber-300 font-mono">${fmtCurr(row.endK401 || 0)}</span></div>
+            <div class="text-[10px] text-slate-300">Roth IRA (Tax-Free): <span class="text-emerald-300 font-mono">${fmtCurr(row.endRoth || 0)}</span></div>
+            ${(row.endConvertedRoth || 0) > 0 ? `<div class="text-[9px] text-purple-300 pl-2">↳ incl. 401(k)→Roth: <span class="font-mono">${fmtCurr(row.endConvertedRoth)}</span></div>` : ''}
+            <div class="text-[10px] text-slate-300">Equity (Taxable): <span class="text-indigo-300 font-mono">${fmtCurr(row.endEquity || 0)}</span></div>
+            <div class="text-[10px] text-slate-300">Fixed Income: <span class="text-purple-200 font-mono">${fmtCurr(row.endFixedIncome || 0)}</span></div>
+            <div class="text-[10px] text-slate-300">Cash Reserve: <span class="text-cyan-200 font-mono">${fmtCurr(row.endCash || 0)}</span></div>
+            <div class="text-[10px] text-white mt-0.5 border-t border-slate-700/70 pt-0.5 font-semibold">Total End Balance: <span class="font-mono">${fmtCurr(row.endTotalBalance)}</span></div>
+          </div>
+          <span>${fmtCurr(row.endTotalBalance)}</span>
+        </div>
+      </td>
     `;
     tbody.appendChild(tr);
   });

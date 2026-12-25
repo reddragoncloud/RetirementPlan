@@ -32,10 +32,10 @@
   <!-- Custom Styles -->
   <link rel="stylesheet" href="src/styles.css" />
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen lg:h-screen lg:overflow-hidden antialiased flex flex-col">
+<body class="bg-slate-950 text-slate-100 w-full max-w-full min-h-screen lg:h-screen overflow-x-hidden lg:overflow-hidden antialiased flex flex-col">
 
   <!-- Top Navigation Header -->
-  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur-md flex-shrink-0 z-30 px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-md">
+  <header class="w-full border-b border-slate-800 bg-slate-900/90 backdrop-blur-md flex-shrink-0 z-30 px-2.5 lg:px-3 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-md">
     <div class="flex items-center space-x-3">
       <div class="p-2 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 shadow-lg shadow-sky-500/20">
         <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -74,11 +74,11 @@
     </div>
   </header>
 
-  <!-- Main Content Layout (Equal-height viewport frame containers) -->
-  <main class="flex-1 min-h-0 max-w-[1920px] w-full mx-auto p-3 lg:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 overflow-hidden">
+  <!-- Main Content Layout (Full browser viewport width; compact left sidebar so 17-col ledger fits without horizontal scroll) -->
+  <main class="flex-1 min-h-0 w-full max-w-full p-2.5 lg:p-3 grid grid-cols-1 lg:grid-cols-[310px_minmax(0,1fr)] xl:grid-cols-[325px_minmax(0,1fr)] gap-3 lg:gap-4 overflow-hidden">
 
-    <!-- LEFT COLUMN: Parameter Inputs Form (4 cols on lg, 3 cols on 2xl) -->
-    <section class="lg:col-span-4 xl:col-span-4 2xl:col-span-3 h-full min-h-0 flex flex-col">
+    <!-- LEFT COLUMN: Parameter Inputs Form -->
+    <section class="h-full min-h-0 flex flex-col">
       <form id="retirementForm" class="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3.5 custom-scrollbar" onsubmit="return false;">
 
         <!-- 1. Timeline & Age -->
@@ -528,8 +528,8 @@
       </form>
     </section>
 
-    <!-- RIGHT COLUMN: Interactive Dashboards, Charts, & Ledger (8 cols on lg, 9 cols on 2xl) -->
-    <section class="lg:col-span-8 xl:col-span-8 2xl:col-span-9 h-full min-h-0 flex flex-col">
+    <!-- RIGHT COLUMN: Interactive Dashboards, Charts, & Ledger (takes all remaining width) -->
+    <section class="min-w-0 h-full min-h-0 flex flex-col">
 
       <!-- KPI Summary Banner (Fixed / Pinned at top of right column while scrolling) -->
       <div class="flex-shrink-0 sticky top-0 z-20 bg-slate-950/95 backdrop-blur-sm pb-3 pr-1">
@@ -745,8 +745,8 @@
         </div>
       </div>
 
-      <!-- Year-by-Year Detailed Ledger Table (Expanded height to display full 25-year trajectory) -->
-      <div class="glass-panel p-4 rounded-2xl space-y-3">
+      <!-- Year-by-Year Detailed Ledger Table (Expanded width so all 17 columns fit without horizontal scroll) -->
+      <div class="glass-panel p-3 rounded-2xl space-y-2.5">
         <div class="flex items-center justify-between">
           <div class="flex items-center space-x-2">
             <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
@@ -755,27 +755,27 @@
           <span class="text-xs text-slate-400 font-mono">All amounts in USD ($)</span>
         </div>
 
-        <div class="overflow-y-auto max-h-[580px] min-h-[350px] rounded-xl border border-slate-800 shadow-inner">
+        <div class="overflow-y-auto overflow-x-auto max-h-[580px] min-h-[350px] rounded-xl border border-slate-800 shadow-inner">
           <table class="w-full text-left border-collapse table-auto">
             <thead>
-              <tr class="text-[10px] uppercase tracking-wider text-slate-400 font-mono border-b border-slate-700 bg-slate-900/95 backdrop-blur-sm sticky top-0 z-20">
-                <th class="px-1.5 py-2.5 text-center th-tooltip th-tooltip-left" data-tooltip="Retirement year index (Yr 0 = first year of retirement).">Yr</th>
-                <th class="px-1.5 py-2.5 text-center th-tooltip th-tooltip-left" data-tooltip="Your age during this projection year.">Age</th>
-                <th class="px-2 py-2.5 text-right text-slate-300 th-tooltip th-tooltip-left" data-tooltip="Total portfolio balance at the start of the year (401k + Roth + Equity + Fixed Income + Cash).">Start Balance</th>
-                <th class="px-2 py-2.5 text-right text-rose-300 th-tooltip" data-tooltip="Annual living expenses + Annual Travel Expense (✈ icon shown when active, up to Travel Until Age), adjusted for expense inflation.">Living Exp</th>
-                <th class="px-1.5 py-2.5 text-right text-rose-400 th-tooltip" data-tooltip="Annual healthcare: ACA (Obamacare) Silver plan before Age 65, and Medicare (Parts A–D) + Medigap + IRMAA at Age 65+.">Health / Med</th>
-                <th class="px-1.5 py-2.5 text-right text-emerald-400 th-tooltip" data-tooltip="Combined annual gross Social Security benefits (primary + spouse) with COLA adjustments.">Soc. Sec.</th>
-                <th class="px-1.5 py-2.5 text-right text-teal-300 th-tooltip" data-tooltip="Ongoing employment/consulting income plus real estate or rental income (flows into Cash Account).">Work / Other</th>
-                <th class="px-2 py-2.5 text-right text-amber-300 th-tooltip" data-tooltip="Annual withdrawal from pre-tax 401(k)/IRA. Automatically elevated at age 73+ to meet IRS RMDs.">401(k)</th>
-                <th class="px-2 py-2.5 text-right text-purple-300 th-tooltip" data-tooltip="Amount converted from Traditional 401(k) to tax-free Roth IRA during the conversion window.">Roth Conv.</th>
-                <th class="px-2 py-2.5 text-right text-indigo-300 th-tooltip" data-tooltip="Combined annual withdrawals from taxable Brokerage (Equity + Fixed Income), Cash Account, and Roth IRA (tax-free cash) to cover spending.">Broker/Cash</th>
-                <th class="px-1.5 py-2.5 text-right text-orange-300 th-tooltip" data-tooltip="Federal taxable ordinary income (401k, Roth conv, taxable SS, Work/Other, plus Fixed Income &amp; Cash interest) after subtracting the standard deduction.">Taxable Inc</th>
-                <th id="ledgerTaxHeader" class="px-1.5 py-2.5 text-right text-orange-400 whitespace-nowrap th-tooltip" data-tooltip="Total estimated taxes: Federal + State income tax + FICA payroll tax (SS &amp; Medicare withheld on earned salary while working; $0 FICA once retired).">Tax (Fed+NJ)</th>
-                <th class="px-2 py-2.5 text-right text-rose-300 th-tooltip" data-tooltip="Total annual cash outflow: Living Expenses + Annual Travel + ACA/Medicare + Taxes.">Total Exp</th>
-                <th class="px-2 py-2.5 text-right text-cyan-300 th-tooltip" data-tooltip="Liquid Assets (Cash + Fixed Income + Equity + original Roth IRA; excludes 401k-to-Roth conversions so conversions only reduce Liquid Acct by their tax cost). Cannot go negative.">Liquid Acct</th>
-                <th class="px-2 py-2.5 text-right text-emerald-300 th-tooltip" data-tooltip="Monthly average unused surplus cash added to your Cash Account after covering all expenses and taxes.">Surplus/Mo</th>
-                <th class="px-2 py-2.5 text-right text-teal-400 th-tooltip" data-tooltip="Total investment returns & interest earned across all accounts during the year.">Growth</th>
-                <th class="px-2 py-2.5 text-right text-sky-300 font-bold th-tooltip" data-tooltip="Total ending net worth across all accounts (401k + Roth + Equity + Fixed Income + Cash).">End Balance</th>
+              <tr class="text-[9.5px] uppercase tracking-tight text-slate-400 font-mono border-b border-slate-700 bg-slate-900/95 backdrop-blur-sm sticky top-0 z-20">
+                <th class="px-1 py-2 text-center th-tooltip th-tooltip-left" data-tooltip="Retirement year index (Yr 0 = first year of retirement).">Yr</th>
+                <th class="px-1 py-2 text-center th-tooltip th-tooltip-left" data-tooltip="Your age during this projection year.">Age</th>
+                <th class="px-1 py-2 text-right text-slate-300 th-tooltip th-tooltip-left" data-tooltip="Total portfolio balance at the start of the year (401k + Roth + Equity + Fixed Income + Cash).">Start Bal</th>
+                <th class="px-1 py-2 text-right text-rose-300 th-tooltip" data-tooltip="Annual living expenses + Annual Travel Expense (✈ icon shown when active, up to Travel Until Age), adjusted for expense inflation.">Living Exp</th>
+                <th class="px-1 py-2 text-right text-rose-400 th-tooltip" data-tooltip="Annual healthcare: ACA (Obamacare) Silver plan before Age 65, and Medicare (Parts A–D) + Medigap + IRMAA at Age 65+.">Health</th>
+                <th class="px-1 py-2 text-right text-emerald-400 th-tooltip" data-tooltip="Combined annual gross Social Security benefits (primary + spouse) with COLA adjustments.">Soc. Sec.</th>
+                <th class="px-1 py-2 text-right text-teal-300 th-tooltip" data-tooltip="Ongoing employment/consulting income plus real estate or rental income (flows into Cash Account).">Work/Oth</th>
+                <th class="px-1 py-2 text-right text-amber-300 th-tooltip" data-tooltip="Annual withdrawal from pre-tax 401(k)/IRA. Automatically elevated at age 73+ to meet IRS RMDs.">401(k)</th>
+                <th class="px-1 py-2 text-right text-purple-300 th-tooltip" data-tooltip="Amount converted from Traditional 401(k) to tax-free Roth IRA during the conversion window.">Roth Conv</th>
+                <th class="px-1 py-2 text-right text-indigo-300 th-tooltip" data-tooltip="Combined annual withdrawals from taxable Brokerage (Equity + Fixed Income), Cash Account, and Roth IRA (tax-free cash) to cover spending.">Brkr/Cash</th>
+                <th class="px-1 py-2 text-right text-orange-300 th-tooltip" data-tooltip="Federal taxable ordinary income (401k, Roth conv, taxable SS, Work/Other, plus Fixed Income &amp; Cash interest) after subtracting the standard deduction.">Taxable</th>
+                <th id="ledgerTaxHeader" class="px-1 py-2 text-right text-orange-400 whitespace-nowrap th-tooltip" data-tooltip="Total estimated taxes: Federal + State income tax + FICA payroll tax (SS &amp; Medicare withheld on earned salary while working; $0 FICA once retired).">Tax (Fed+NJ)</th>
+                <th class="px-1 py-2 text-right text-rose-300 th-tooltip" data-tooltip="Total annual cash outflow: Living Expenses + Annual Travel + ACA/Medicare + Taxes.">Total Exp</th>
+                <th class="px-1 py-2 text-right text-cyan-300 th-tooltip" data-tooltip="Liquid Assets (Cash + Fixed Income + Equity + original Roth IRA; excludes 401k-to-Roth conversions so conversions only reduce Liquid Acct by their tax cost). Cannot go negative.">Liquid Acct</th>
+                <th class="px-1 py-2 text-right text-emerald-300 th-tooltip" data-tooltip="Monthly average unused surplus cash added to your Cash Account after covering all expenses and taxes.">Surplus/M</th>
+                <th class="px-1 py-2 text-right text-teal-400 th-tooltip" data-tooltip="Total investment returns & interest earned across all accounts during the year.">Growth</th>
+                <th class="px-1 py-2 text-right text-sky-300 font-bold th-tooltip" data-tooltip="Total ending net worth across all accounts (401k + Roth + Equity + Fixed Income + Cash).">End Bal</th>
               </tr>
             </thead>
             <tbody id="ledgerTableBody">
