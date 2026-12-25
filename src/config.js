@@ -19,7 +19,7 @@ const DEFAULT_RETIREMENT_CONFIG = {
   // ----------------------------------------------------------------------------
   // 2. CURRENT ASSET BALANCES ($ USD)
   // ----------------------------------------------------------------------------
-  current401k: 2200000,           // 401(k) / Traditional IRA (Pre-Tax)
+  current401k: 2248000,           // 401(k) / Traditional IRA (Pre-Tax)
   currentRothIra: 160000,         // Roth IRA (Tax-Free)
   currentEquity: 280000,          // Equity Investments / Taxable Brokerage
   currentFixedIncome: 180000,     // Bonds / Fixed Income / Treasuries

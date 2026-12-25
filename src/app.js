@@ -395,12 +395,17 @@ function setupEventListeners() {
     exportBtn.addEventListener('click', exportLedgerToCsv);
   }
 
-  // Reset to Config Defaults button
+  // Reset & Reload latest defaults from src/config.js button
   const resetBtn = document.getElementById('resetBtn');
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {
-      localStorage.removeItem('retirement_plan_custom');
-      loadSavedProfileOrPreset('default');
+      try {
+        localStorage.removeItem('retirement_plan_custom');
+      } catch (e) {}
+      const presetSel = document.getElementById('presetSelect');
+      if (presetSel) presetSel.value = 'default';
+      // Reload the page so the browser re-reads the latest edited src/config.js from disk
+      window.location.reload();
     });
   }
 }
@@ -468,6 +473,11 @@ function populateForm(values) {
     if (slider) {
       slider.value = v;
     }
+  }
+  const horizonDisp = document.getElementById('disp_horizon');
+  const horizonInput = document.getElementById('projectionHorizonYears');
+  if (horizonDisp && horizonInput) {
+    horizonDisp.textContent = `${horizonInput.value} Years`;
   }
 }
 
@@ -620,6 +630,19 @@ function handleInputChange() {
       infoText.textContent = 'CA: 100% tax-free Social Security. 401(k) draws taxed at CA progressive rates.';
     } else {
       infoText.textContent = 'Custom state tax rate applied to taxable withdrawals. Federal tax auto-computed via IRS brackets.';
+    }
+  }
+
+  // Update dynamic Draw Order banner beneath Withdrawal Strategy selector
+  const strategyOrderText = document.getElementById('strategyOrderText');
+  if (strategyOrderText) {
+    const wAge = currentInputs.withdrawalAge401k || 65;
+    if (currentInputs.strategy === 'sequential') {
+      strategyOrderText.textContent = `1. Cash → 2. Fixed Income → 3. Equity → 4. 401(k) (Age ${wAge}+) → 5. Roth IRA`;
+    } else if (currentInputs.strategy === 'pro_rata') {
+      strategyOrderText.textContent = `Proportional across Cash, Fixed Income, Equity, Roth IRA, and 401(k) (Age ${wAge}+)`;
+    } else {
+      strategyOrderText.textContent = `1. 401(k) (12% bracket, Age ${wAge}+) → 2. Cash → 3. Fixed Income → 4. Roth IRA → 5. Equity → 6. 401(k)`;
     }
   }
 

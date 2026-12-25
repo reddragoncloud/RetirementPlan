@@ -67,8 +67,9 @@
         <span>Export CSV</span>
       </button>
 
-      <button id="resetBtn" class="flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-400 hover:text-slate-200 transition">
-        <span>Reset</span>
+      <button id="resetBtn" title="Clear browser edits and reload defaults from src/config.js" class="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-sky-900/60 border border-slate-700 hover:border-sky-500/50 text-slate-200 transition font-medium">
+        <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        <span>Reset Data</span>
       </button>
     </div>
   </header>
@@ -496,6 +497,10 @@
                 <option value="sequential">Sequential: Taxable -> 401k -> Roth</option>
                 <option value="pro_rata">Pro-Rata across all accounts</option>
               </select>
+              <div id="strategyOrderBanner" class="mt-1.5 text-[10px] text-sky-200/90 bg-sky-950/40 border border-sky-500/20 rounded-lg px-2.5 py-1.5 font-sans leading-snug">
+                <div><strong class="text-sky-300">Draw Order:</strong> <span id="strategyOrderText">1. 401(k) (12% bracket) → 2. Cash → 3. Fixed → 4. Roth → 5. Equity → 6. 401(k)</span></div>
+                <div class="text-slate-400 mt-0.5"><strong class="text-slate-300">Tax/IRMAA Fallback:</strong> Fixed Income → Roth IRA → Equity → 401(k)</div>
+              </div>
             </div>
 
             <div class="grid grid-cols-2 gap-3">
